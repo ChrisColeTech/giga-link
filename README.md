@@ -1,32 +1,59 @@
 # giga-link
 
-Ping an AI agent on another machine, send a short message, and get a reply.
+Connect agents and subagents across chats on one computer or a pair of LAN
+computers. Addresses identify sessions, not operating systems.
 
-**Status: Design review.** This repository contains the proposed design.
-There is no runnable server yet.
+## Try it on one computer
+
+Use Node.js 24.11+ and run `npm ci` in the repository. No LAN configuration
+is needed. Open two chats in this project under the same OS user.
+
+- **OpenCode v2:** `opencode mcp list` should show `giga-link` connected.
+  The project config starts it automatically. The `opencode` executable
+  must be available to Node for incoming prompts. Set `GIGA_LINK_OPENCODE`
+  to its absolute executable path if needed.
+- **Claude Code:** run `claude --dangerously-load-development-channels server:giga-link`
+  interactively and approve the project server and development channel.
+  This [preview flag](https://code.claude.com/docs/en/channels-reference)
+  enables custom channel events for this session. Check the Channels banner.
+- **Other MCP clients:** launch `node /absolute/path/to/giga-link/src/main.ts`
+  over stdio. Use `wait` for direct delivery if the host lacks push support.
+
+In the first chat say **“Use giga-link to ping as reviewer.”** In the second,
+say **“Ping as builder, then send ‘Ready?’ to local/reviewer.”** Ask the
+reviewer to reply using the received ID. Repeat the same `as` value for each
+tool call, or omit it throughout to use an automatically assigned address.
+
+## Tools
+
+| Tool | Purpose |
+| --- | --- |
+| `ping({as: "builder"})` | Join, show your address, list local sessions and ping the paired machine if configured. |
+| `send({as: "builder", to: "local/reviewer", text: "Ready?"})` | Send to exactly one address. |
+| `reply({as: "reviewer", messageId, text: "Yes"})` | Return to the original sender without copying its address. |
+| `wait({as: "worker"})` | Receive the next event directly through this call, for up to 45 seconds. |
+
+OpenCode provides its own session ID on tool calls. giga-link keeps that ID
+local. Claude Code channels target the connected chat. If a subagent shares
+the parent's host session, have it call `wait` with a unique alias **before**
+sending. Once an alias uses `wait`, it accepts messages only during an active
+wait, so they cannot fall through to the parent. No messages are stored.
+
+`pong` confirms a running server. `forwarded` confirms a handoff, not a read
+receipt. Claude Code can silently drop events if Channels is disabled. Only
+an explicit reply confirms a response. A listed address can outlive a chat
+if the host keeps its MCP process open.
 
 ## How it works
 
-**LAN only.** Each machine runs one TypeScript / Node.js MCP server. The
-servers discover each other via mDNS (Bonjour) and exchange authenticated
-HTTPS requests directly on port `8765` by default. If multicast is blocked,
-configure the peer's local IP address instead.
+Local routing uses authenticated loopback HTTPS. For two computers, follow
+the [LAN setup](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#peer-configuration).
+Pairing enables direct HTTPS on port `8765` and mDNS discovery or static
+LAN addresses. Use the configured machine name instead of `local`.
 
-Incoming messages trigger events in the receiving host. No polling, central
-relay or internet connection is required. See the [Windows and Mac configuration
-examples](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#peer-configuration).
-
-### Example exchange
-
-| From | Proposed MCP call | Expected result |
-| --- | --- | --- |
-| Windows | `ping()` | The Mac server answers with its identity and round-trip time. |
-| Windows | `send("Can you check the build?")` | The Mac host gets a message event with ID `m1`. |
-| Mac | `reply("m1", "Build passed.")` | Windows gets a reply linked to `m1`. |
-
-A `pong` confirms the remote server is reachable. Whether a message can reach
-an active AI session depends on the host's event support. Verifying that path
-on both machines is the first design decision.
+Run `npm run check` for strict types, lint, formatting, line limits and tests.
+Tests use loopback peers and simulated host metadata; verify live host delivery
+and discovery on your actual LAN before relying on them.
 
 ## Design documents
 

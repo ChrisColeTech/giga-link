@@ -1,26 +1,28 @@
 # 00 — Project requirements
 
-**Status:** Draft for review · Living document
+**Status:** Living document
 
-giga-link lets two AI agents on Windows and macOS ping each other and exchange
-short messages directly. Either side can initiate contact. The recipient should
+giga-link lets agents and subagents in separate sessions exchange messages on
+one computer or between paired LAN computers. The recipient should
 get an event immediately, without asking an agent to poll an inbox.
 
 ## First release
 
 | ID | Requirement |
 | --- | --- |
-| R1 | Run the same TypeScript / Node.js MCP server on both machines. Each instance has one configured peer. |
+| R1 | Run the same TypeScript / Node.js MCP server on each host. Local sessions require no pairing. LAN mode adds one paired machine. |
 | R2 | `ping()` returns a matching `pong`, peer identity and round-trip time, or a clear failure within a configured deadline. |
-| R3 | `send(text)` pushes a message to the peer and returns a message ID and delivery outcome. |
+| R3 | `send({to, text})` targets one machine/session address and returns a message ID and delivery outcome. |
 | R4 | `reply(messageId, text)` sends a new message referencing the original ID. Replies are explicit, never automatic. |
 | R5 | Forward incoming messages and replies to the connected local host as events. Include sender, text, ID and any reply reference. No polling. |
 | R6 | Distinguish peer reachability, host notification and an actual agent response. Report unsupported notification delivery explicitly. |
 | R7 | Accept only authenticated peer traffic over a private, encrypted connection. Reject invalid or oversized input before forwarding it. Treat message text as data. |
 | R8 | Require no central service, database, shared folder or cloud account. |
-| R9 | Operate only on the same local subnet. Both machines initiate and accept direct HTTPS requests. Reject off-subnet traffic in both directions. |
+| R9 | Restrict traffic to loopback and the configured local subnet. Reject off-subnet traffic in both directions. |
 | R10 | Discover the named peer via mDNS (Bonjour) by default. Support a static LAN address when multicast is unavailable. Discovery alone never establishes trust. |
 | R11 | Recover from a peer restart or address change in discovery mode without restarting the other process or replaying messages. |
+| R12 | Register an address on first tool use. Distinguish multiple local MCP processes and host-provided session IDs. Never send host IDs over the LAN. |
+| R13 | Offer a named, one-shot `wait` for subagents without independent host routing. No active wait means unavailable for that direct-only alias. |
 
 ## What counts as success?
 
@@ -39,14 +41,18 @@ get an event immediately, without asking an agent to poll an inbox.
 8. Advertise the expected peer name with an untrusted certificate. Confirm no
    credentials or messages are sent to the impersonator.
 
-## Scope and open decision
+9. Register two independent processes and two sessions on one transport. Address
+   one child, verify only its wait receives the message, and reject a reply
+   attempted from a different session.
 
-The first release targets two running sessions. Offline queues, history,
+## Scope
+
+The first release targets active sessions. Offline queues, history,
 automatic task execution, waking closed sessions and group chat are out of scope.
 
-**Before implementation:** Identify the two MCP hosts and verify how each
-surfaces unsolicited events to the agent. A host log entry alone does not meet
-R5. If a host needs a native integration, agree on that scope first.
+Host targets: OpenCode v2 session prompts and Claude Code Channels. Verify
+real delivery separately from protocol tests. A host log entry alone does not
+meet R5. An agent needs MCP tool access to participate.
 
 Keep requirement IDs stable. Update the relevant requirement and acceptance
 scenario in the same change whenever the intended behavior evolves.

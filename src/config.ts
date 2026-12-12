@@ -1,0 +1,59 @@
+import { readFileSync } from "node:fs";
+import { isIPv4 } from "node:net";
+import { homedir, networkInterfaces } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { endpoint, name, port } from "./protocol.ts";
+
+export const home = join(homedir(), ".giga-link");
+const settings = z.strictObject({
+  name,
+  peer: name,
+  interface: z.string().min(1),
+  port: port.default(8765),
+  peerAddress: z
+    .string()
+    .regex(/^[\d.]+:\d{1,5}$/)
+    .optional(),
+  timeoutMs: z.int().min(500).max(30000).default(5000),
+});
+
+function numberOf(ip: string): number {
+  return ip.split(".").reduce((n, v) => n * 256 + Number(v), 0);
+}
+
+export function subnet(ip: string, mask: string): (address: string) => boolean {
+  const privateIp = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+  const bits = numberOf(mask);
+  const network = numberOf(ip) & bits;
+  if (!isIPv4(ip) || !privateIp.test(ip) || !isIPv4(mask) || !bits)
+    throw Error("Select a private LAN interface");
+  return (address) =>
+    isIPv4(address) && privateIp.test(address) && (numberOf(address) & bits) === network;
+}
+
+export function config() {
+  const read = (file: string): string => readFileSync(join(home, file), "utf8");
+  const conf = settings.parse(JSON.parse(read("config.json")));
+  if (conf.name === conf.peer) throw Error("Choose distinct names");
+  const nic = networkInterfaces()[conf.interface]?.find((a) => a.family === "IPv4" && !a.internal);
+  if (!nic) throw Error("LAN interface unavailable");
+  const allowed = subnet(nic.address, nic.netmask);
+  const [host, p] = conf.peerAddress?.split(":") ?? [];
+  const fixed = host ? endpoint.parse({ host, port: Number(p) }) : undefined;
+  if (fixed && !allowed(fixed.host)) throw Error("Peer outside LAN");
+  const secret = process.env.GIGA_LINK_SECRET;
+  if (!secret || !/^[a-f0-9]{64}$/i.test(secret))
+    throw Error("Set GIGA_LINK_SECRET to 64 hex characters");
+  return {
+    ...conf,
+    allowed,
+    fixed,
+    host: nic.address,
+    secret,
+    cert: read("cert.pem"),
+    key: read("key.pem"),
+    ca: read("peer.pem"),
+  };
+}
+export type Config = ReturnType<typeof config>;

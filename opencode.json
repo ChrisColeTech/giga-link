@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "giga-link": {
+        "type": "local",
+        "command": ["node", "src/main.ts"],
+        "protocol": "legacy"
+      }
+    }
+  }
+}

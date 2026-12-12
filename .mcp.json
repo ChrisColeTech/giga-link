@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "giga-link": {
+      "command": "node",
+      "args": ["src/main.ts", "--claude-channel"]
+    }
+  }
+}

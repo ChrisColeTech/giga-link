@@ -1,25 +1,56 @@
 # 01 — Architecture and style guide
 
-**Status:** Proposed architecture · Mandatory engineering rules
+**Status:** Initial implementation · Mandatory engineering rules
 
-## One process per machine
+## Session routing
 
 ```text
-Windows host                                      macOS host
+Host sessions                                     Host sessions
      | MCP over stdio                                  | MCP over stdio
      |                                                 |
   giga-link  <---- HTTPS / TCP 8765, same LAN ---->  giga-link
              <---- mDNS discovery / UDP 5353 ----->
 ```
 
-Each host starts its local Node.js process. Each process exposes MCP tools and
-listens for its configured peer. Close the listener when the host disconnects.
-Use the same implementation in both directions.
+Each MCP connection starts a Node.js process. Multiple sessions can share that
+connection. The first tool call registers a random alias or the supplied `as`
+value. The address is `machine/alias`. The default machine name is `local`.
+
+- OpenCode includes `ai.opencode/sessionID` in tool metadata. Map it locally
+  to the alias and post through the OpenCode CLI to that session's prompt API.
+  The CLI runs without a shell. A peer cannot specify a host session ID.
+- Claude Code receives `notifications/claude/channel` over its own stdio
+  connection when explicitly enabled. It does not acknowledge processing.
+- A shared host ID cannot identify a distinct child. Give each child its own
+  alias and use `wait` to deliver directly to the requesting tool call. The
+  alias becomes wait-only for its lifetime. Aliases are routing labels, not
+  isolation between untrusted callers sharing the same host identity.
+- Each process binds an ephemeral loopback HTTPS port. Private per-user files
+  in `~/.giga-link/run/<machine>/` hold live routing credentials, never message
+  bodies. Protect this directory like a key. Registrations last until process
+  disconnect. Keep only the last 256 reply references per alias in memory.
+- With LAN mode enabled, the process holding the LAN port forwards inbound
+  requests through the same local routing path. Remaining processes attempt
+  to take over the port every two seconds. No separate daemon is required.
 
 ## Peer configuration
 
-Each machine names itself, selects a LAN interface and names the one peer it
-expects. Interface names below are examples. Port `8765` is the default.
+Skip this section for same-machine use. To pair two computers:
+
+1. Run `npm ci` and `npm run identity` once in each checkout. The latter creates
+   a private key and one-year certificate in `~/.giga-link` and prints the
+   certificate fingerprint and available interface names.
+2. Copy each **public** `cert.pem` to the other computer as `~/.giga-link/peer.pem`
+   over a trusted channel. Compare the received fingerprint with the original
+   using `node -p "new (require('node:crypto').X509Certificate)(require('node:fs').readFileSync('peer.pem')).fingerprint256"`
+   from the receiving identity directory. Keep `key.pem` private.
+3. Generate one secret with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`
+   and provide the same value to both MCP processes via `GIGA_LINK_SECRET`.
+4. Write `~/.giga-link/config.json` on each computer using the examples below.
+   Substitute your actual interface names. Machine names are arbitrary, not OS
+   identifiers. Reconnect the MCP servers after changing their startup settings.
+5. Ping from both chats, then send to one of the returned addresses. A ping
+   lists registered aliases, not proof that an agent will respond.
 
 **Windows**
 
@@ -60,8 +91,8 @@ on both machines and update the addresses manually if they change.
 2. In discovery mode, advertise `windows._giga-link._tcp.local.` or
    `mac._giga-link._tcp.local.` with the listener port. Browse for the configured
    peer on the selected interface only. In static mode, use `peerAddress`.
-3. Verify the candidate with an authenticated ping. Mark it ready only after a
-   matching `pong` from the expected peer. An advertisement is just an address hint.
+3. Treat advertisements only as address hints. Verify the pinned certificate
+   on every exchange. A successful ping requires a matching authenticated `pong`.
 4. Keep listening if the peer is absent. When a discovery record expires or
    changes, discard the stale address and verify the next candidate. A failed
    request must never cause a message to be resent.
@@ -74,22 +105,24 @@ on both machines and update the addresses manually if they change.
 | --- | --- | --- |
 | `main` | Startup, wiring and shutdown | Message handling rules |
 | `config` | Reading and validating settings once at startup | Network I/O |
-| `mcp` | Tool registration, tool results and host event delivery | HTTP details |
+| `mcp` | Tool registration, session mapping and tool results | HTTP details |
+| `host` | Event delivery to one host session or wait call | LAN discovery |
+| `local` | Per-user registrations and loopback delivery | Host APIs |
+| `lan` | LAN port ownership and peer address hints | Host APIs |
 | `link` | Ping, send, reply and delivery outcomes | MCP SDK, HTTP and environment variables |
 | `discovery` | LAN advertisements, browsing and address expiry | Authentication, MCP SDK |
 | `peer` | HTTPS requests, listener, authentication and deadlines | MCP SDK, mDNS |
 | `protocol` | Shared message schemas, limits and error codes | I/O and runtime state |
 
-These are responsibilities, not a requirement to create empty directories.
-Pass transport and notification functions into `link` at startup. Adapters
-depend on the shared contract; they must not import each other. No cycles.
+Pass transport and notification functions into `link` at startup. Keep the
+shared contract independent of the adapters. No cycles.
 
 ## Message flow
 
 | MCP tool | Peer endpoint | Success |
 | --- | --- | --- |
 | `ping()` | `POST /ping` | `pong` with request ID and peer name |
-| `send(text)` | `POST /message` | `forwarded` with message ID |
+| `send({to, text})` | `POST /message` | `forwarded` with message ID |
 | `reply(messageId, text)` | `POST /reply` | `forwarded` with a new ID linked to the original |
 
 1. The MCP adapter validates tool arguments. `link` assigns a unique request ID.
@@ -108,8 +141,8 @@ adapter emitted the event, not that the model read it. Only an explicit reply
 is a response from the other agent. Return `notification_unavailable` if the
 host lacks a supported event path. A timeout after sending leaves delivery unknown.
 
-Verify the host event path on both platforms before selecting an MCP extension
-or host-specific adapter. Do not use diagnostic logs as message delivery.
+Verify actual host event delivery separately from transport tests. Do not use
+diagnostic logs as message delivery.
 
 ## Runtime rules
 
