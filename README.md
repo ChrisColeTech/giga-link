@@ -7,9 +7,14 @@ There is no runnable server yet.
 
 ## How it works
 
-Each machine runs one TypeScript / Node.js MCP server. The two servers talk
-directly over a private, encrypted network. Incoming messages trigger events
-in the receiving host. No polling, central relay or database.
+**LAN only.** Each machine runs one TypeScript / Node.js MCP server. The
+servers discover each other via mDNS (Bonjour) and exchange authenticated
+HTTPS requests directly on port `8765` by default. If multicast is blocked,
+configure the peer's local IP address instead.
+
+Incoming messages trigger events in the receiving host. No polling, central
+relay or internet connection is required. See the [Windows and Mac configuration
+examples](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#peer-configuration).
 
 ### Example exchange
 

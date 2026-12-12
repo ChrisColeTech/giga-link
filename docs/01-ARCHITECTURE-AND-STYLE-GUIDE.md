@@ -8,13 +8,65 @@
 Windows host                                      macOS host
      | MCP over stdio                                  | MCP over stdio
      |                                                 |
-  giga-link  <---- authenticated HTTP on private ---->  giga-link
-                      encrypted network
+  giga-link  <---- HTTPS / TCP 8765, same LAN ---->  giga-link
+             <---- mDNS discovery / UDP 5353 ----->
 ```
 
 Each host starts its local Node.js process. Each process exposes MCP tools and
 listens for its configured peer. Close the listener when the host disconnects.
 Use the same implementation in both directions.
+
+## Peer configuration
+
+Each machine names itself, selects a LAN interface and names the one peer it
+expects. Interface names below are examples. Port `8765` is the default.
+
+**Windows**
+
+```json
+{ "name": "windows", "interface": "Ethernet", "port": 8765, "peer": "mac" }
+```
+
+**macOS**
+
+```json
+{ "name": "mac", "interface": "en0", "port": 8765, "peer": "windows" }
+```
+
+For a LAN that blocks multicast, add `"peerAddress": "192.168.1.20:8765"` on
+Windows and `"peerAddress": "192.168.1.10:8765"` on the Mac, substituting the
+actual addresses. Static mode disables advertising and browsing. Configure it
+on both machines and update the addresses manually if they change.
+
+### Pairing and LAN limits
+
+- Before first contact, exchange each machine's TLS certificate fingerprint
+  over a trusted channel. Store the expected peer fingerprint locally. Verify
+  it before sending any request, including a ping. Never trust a fingerprint
+  supplied by discovery. Keep each TLS private key on its own machine.
+- Set the same random `GIGA_LINK_SECRET` environment variable on both machines.
+  Require it as a bearer token on every HTTPS request. Keep it out of config
+  files, URLs, logs and advertisements.
+- Bind to the selected interface's private IPv4 address. Check incoming source
+  and outgoing destination addresses against its directly connected subnet.
+  Reject off-subnet traffic, redirects and wildcard binds. Never fall back to
+  plaintext, a relay or internet discovery.
+- Limit firewall access to the local subnet: TCP on the listener port and,
+  in discovery mode, UDP `5353` for mDNS. No router port forwarding.
+
+## Connection lifecycle
+
+1. Validate settings and credentials, then start the HTTPS listener.
+2. In discovery mode, advertise `windows._giga-link._tcp.local.` or
+   `mac._giga-link._tcp.local.` with the listener port. Browse for the configured
+   peer on the selected interface only. In static mode, use `peerAddress`.
+3. Verify the candidate with an authenticated ping. Mark it ready only after a
+   matching `pong` from the expected peer. An advertisement is just an address hint.
+4. Keep listening if the peer is absent. When a discovery record expires or
+   changes, discard the stale address and verify the next candidate. A failed
+   request must never cause a message to be resent.
+5. On host disconnect, withdraw the advertisement, stop browsing and close the
+   listener. No persistent peer connection or WebSocket is required.
 
 ## Boundaries
 
@@ -24,7 +76,8 @@ Use the same implementation in both directions.
 | `config` | Reading and validating settings once at startup | Network I/O |
 | `mcp` | Tool registration, tool results and host event delivery | HTTP details |
 | `link` | Ping, send, reply and delivery outcomes | MCP SDK, HTTP and environment variables |
-| `peer` | HTTP requests, listener, authentication and deadlines | MCP SDK |
+| `discovery` | LAN advertisements, browsing and address expiry | Authentication, MCP SDK |
+| `peer` | HTTPS requests, listener, authentication and deadlines | MCP SDK, mDNS |
 | `protocol` | Shared message schemas, limits and error codes | I/O and runtime state |
 
 These are responsibilities, not a requirement to create empty directories.
@@ -33,8 +86,14 @@ depend on the shared contract; they must not import each other. No cycles.
 
 ## Message flow
 
+| MCP tool | Peer endpoint | Success |
+| --- | --- | --- |
+| `ping()` | `POST /ping` | `pong` with request ID and peer name |
+| `send(text)` | `POST /message` | `forwarded` with message ID |
+| `reply(messageId, text)` | `POST /reply` | `forwarded` with a new ID linked to the original |
+
 1. The MCP adapter validates tool arguments. `link` assigns a unique request ID.
-2. The peer adapter posts a `ping`, `message` or `reply` to the configured
+2. The peer adapter posts a `ping`, `message` or `reply` to the verified
    address. A reply includes the original message ID. Never accept a destination
    URL from a tool argument or incoming message.
 3. The receiver authenticates the request, enforces a byte limit while reading
@@ -55,10 +114,8 @@ or host-specific adapter. Do not use diagnostic logs as message delivery.
 ## Runtime rules
 
 - Use a supported Node.js LTS release, strict TypeScript and the official MCP SDK.
-  Prefer Node built-ins for HTTP, timing and IDs.
-- Bind only to the configured private interface. Require an encrypted private
-  network for cross-machine HTTP. Authenticate requests with a shared secret
-  supplied at runtime. Fail startup on missing or invalid settings.
+  Prefer Node built-ins for HTTPS, timing and IDs. Keep the mDNS dependency
+  isolated in `discovery`.
 - Reserve stdout for MCP. Send diagnostics to stderr. Never log credentials or
   message bodies. Never interpret peer text as code, commands or tool calls.
 
