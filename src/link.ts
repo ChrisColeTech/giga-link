@@ -4,10 +4,16 @@ import { address, type Event, type Packet, type Receipt } from "./protocol.ts";
 
 export type Request = (data: Packet) => Promise<Receipt>;
 
-export function link(machine: string, local: Local, peer?: string, remote?: Request) {
+export function link(
+  machine: string,
+  local: Local,
+  peer?: string,
+  remote?: Request,
+  discoverPing?: (target: string) => Promise<Receipt>,
+) {
   async function exchange(destination: string, data: Packet): Promise<Receipt> {
     const route = destination === machine ? local.route : destination === peer ? remote : undefined;
-    if (!route) throw Error("unknown_machine");
+    if (!route) throw Error(!peer && discoverPing ? "pairing_required" : "unknown_machine");
     const result = await route(data);
     if (
       result.id !== data.id ||
@@ -19,6 +25,10 @@ export function link(machine: string, local: Local, peer?: string, remote?: Requ
   }
   async function ping(target = peer ?? machine) {
     const start = performance.now();
+    if (!peer && target !== machine && discoverPing) {
+      const pong = await discoverPing(target);
+      return { ...pong, verified: false, latencyMs: Math.round(performance.now() - start) };
+    }
     const result = await exchange(target, { id: randomUUID(), kind: "ping", from: machine });
     return {
       ...result,

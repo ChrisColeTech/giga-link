@@ -23,7 +23,7 @@ test("independent MCP processes and subagents sharing one process route by sessi
       new StdioClientTransport({
         command: process.execPath,
         args: ["src/main.ts"],
-        env: { HOME: dir, USERPROFILE: dir },
+        env: { HOME: dir, USERPROFILE: dir, GIGA_LINK_LOCAL_ONLY: "1" },
       }),
     );
     return client;

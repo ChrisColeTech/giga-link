@@ -16,13 +16,24 @@ get an event immediately, without asking an agent to poll an inbox.
 | R4 | `reply(messageId, text)` sends a new message referencing the original ID. Replies are explicit, never automatic. |
 | R5 | Forward incoming messages and replies to the connected local host as events. Include sender, text, ID and any reply reference. No polling. |
 | R6 | Distinguish peer reachability, host notification and an actual agent response. Report unsupported notification delivery explicitly. |
-| R7 | Accept only authenticated peer traffic over a private, encrypted connection. Reject invalid or oversized input before forwarding it. Treat message text as data. |
+| R7 | Authenticate all session traffic over a private, encrypted connection. Only discovery and machine-only pings may be unauthenticated. Reject invalid or oversized input before forwarding it. Treat message text as data. |
 | R8 | Require no central service, database, shared folder or cloud account. |
 | R9 | Restrict traffic to loopback and the configured local subnet. Reject off-subnet traffic in both directions. |
 | R10 | Discover the named peer via mDNS (Bonjour) by default. Support a static LAN address when multicast is unavailable. Discovery alone never establishes trust. |
 | R11 | Recover from a peer restart or address change in discovery mode without restarting the other process or replaying messages. |
 | R12 | Register an address on first tool use. Distinguish multiple local MCP processes and host-provided session IDs. Never send host IDs over the LAN. |
 | R13 | Offer a named, one-shot `wait` for subagents without independent host routing. No active wait means unavailable for that direct-only alias. |
+| R14 | On first launch, create a machine identity automatically. Advertise on a private LAN before pairing. `hosts()` must find unpaired machines without credentials. |
+| R15 | An unpaired host may answer a machine-only ping. Require pairing to list remote sessions, send or reply. Preserve same-machine operation offline. |
+
+## Discovery-first implementation plan
+
+1. Generate and reuse one local TLS identity, including during simultaneous starts.
+2. Select a private IPv4 interface and announce the machine name and port over
+   mDNS. Support an explicit local-only mode and retain static pairing.
+3. Keep unpaired discovery separate from authenticated session routing.
+4. Verify discovery, restart stability, message rejection before pairing and
+   normal communication after pairing.
 
 ## What counts as success?
 
@@ -44,6 +55,9 @@ get an event immediately, without asking an agent to poll an inbox.
 9. Register two independent processes and two sessions on one transport. Address
    one child, verify only its wait receives the message, and reject a reply
    attempted from a different session.
+10. Start two fresh machines without credentials. Each should see the other in
+    `hosts()`. An unpaired ping must not disclose session names. Reject messages
+    until paired. Restart and confirm the identity fingerprint stays the same.
 
 ## Scope
 

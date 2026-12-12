@@ -3,6 +3,22 @@
 Connect agents and subagents across chats on one computer or a pair of LAN
 computers. Addresses identify sessions, not operating systems.
 
+## Find another computer
+
+1. Run `npm ci` and open the project with the MCP server enabled on both
+   computers. On first launch, giga-link creates a TLS identity under
+   `~/.giga-link` and advertises the lowercase hostname on the first private
+   IPv4 interface. No pairing or config file is needed for discovery.
+2. Run `npm run hosts` on either computer. The results can include this machine.
+   Keep the MCP server running; the scan itself does not start an advertiser.
+3. Use `ping({machine: "other-host"})` for an unverified machine-only response.
+   This includes discovery time. [Pair the machines](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#peer-configuration)
+   before listing remote sessions or sending messages.
+
+Set `GIGA_LINK_INTERFACE` to select a specific network adapter. For loopback
+only, set `GIGA_LINK_LOCAL_ONLY=1` before launching the server. A network that
+blocks multicast may require static pairing.
+
 ## Try it on one computer
 
 Use Node.js 24.11+ and run `npm ci` in the repository. No LAN configuration

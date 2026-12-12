@@ -1,11 +1,11 @@
 import mdns from "multicast-dns";
-import type { Config } from "./config.ts";
+import type { Beacon, Config } from "./config.ts";
 import { type Endpoint, endpoint } from "./protocol.ts";
 
 export const service = "_giga-link._tcp.local";
 const lifetime = 30;
 
-export function discovery(c: Config, change: (peer?: Endpoint) => void): () => void {
+export function discovery(c: Config | Beacon, change: (peer?: Endpoint) => void): () => void {
   if (c.fixed) {
     change(c.fixed);
     return () => {};
@@ -36,7 +36,7 @@ export function discovery(c: Config, change: (peer?: Endpoint) => void): () => v
     change();
   }
   dns.on("response", ({ answers, additionals }, remote) => {
-    if (!c.allowed(remote.address)) return;
+    if (!c.peer || !c.allowed(remote.address)) return;
     for (const entry of [...answers, ...additionals]) {
       if (entry.type !== "SRV" || entry.name !== `${c.peer}.${service}`) continue;
       const result = endpoint.safeParse({ host: remote.address, port: entry.data.port });
@@ -62,10 +62,10 @@ export function discovery(c: Config, change: (peer?: Endpoint) => void): () => v
   const query = (): void => dns.query(service, "PTR");
   dns.on("ready", () => {
     advertise(lifetime);
-    query();
+    if (c.peer) query();
   });
   dns.on("error", () => console.error("mDNS unavailable; check UDP 5353 or configure peerAddress"));
-  const timer = setInterval(query, 10000);
+  const timer = c.peer ? setInterval(query, 10000) : undefined;
   return () => {
     clearInterval(timer);
     clearTimeout(expiry);

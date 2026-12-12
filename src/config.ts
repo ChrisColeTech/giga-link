@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
-import { homedir, networkInterfaces } from "node:os";
+import { homedir, hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { identity } from "./certificate.ts";
 import { endpoint, name, port } from "./protocol.ts";
 
 export const home = join(homedir(), ".giga-link");
@@ -57,3 +58,39 @@ export function config() {
   };
 }
 export type Config = ReturnType<typeof config>;
+export type Beacon = Omit<Config, "peer" | "secret" | "ca" | "fixed"> & {
+  peer: undefined;
+  fixed: undefined;
+};
+
+export async function automatic(): Promise<Beacon | undefined> {
+  const pair = await identity(home);
+  const label = hostname()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-");
+  const machine = (/^[a-z]/.test(label) ? label : `node-${label}`).slice(0, 31);
+  for (const [iface, addresses] of Object.entries(networkInterfaces())) {
+    if (process.env.GIGA_LINK_INTERFACE && process.env.GIGA_LINK_INTERFACE !== iface) continue;
+    for (const nic of addresses ?? []) {
+      if (nic.internal || nic.family !== "IPv4") continue;
+      let allowed: (ip: string) => boolean;
+      try {
+        allowed = subnet(nic.address, nic.netmask);
+      } catch {
+        continue;
+      }
+      return {
+        ...pair,
+        interface: iface,
+        name: machine,
+        host: nic.address,
+        allowed,
+        port: 8765,
+        timeoutMs: 5000,
+        peer: undefined,
+        fixed: undefined,
+      };
+    }
+  }
+  return undefined;
+}

@@ -35,10 +35,17 @@ value. The address is `machine/alias`. The default machine name is `local`.
 
 ## Peer configuration
 
+Discovery precedes pairing. With no config, reuse or generate the local TLS
+identity, select a private IPv4 interface and advertise a normalized hostname
+on the LAN. Bind a discovery-only listener that can return a machine-only
+`pong` and has no access to session routing. An advertisement is not proof
+of identity. With no suitable interface, or `GIGA_LINK_LOCAL_ONLY=1`, use
+loopback only. Explicit pairing replaces the discovery-only listener.
+
 Skip this section for same-machine use. To pair two computers:
 
-1. Run `npm ci` and `npm run identity` once in each checkout. The latter creates
-   a private key and one-year certificate in `~/.giga-link` and prints the
+1. Run `npm ci` and `npm run identity` in each checkout. The latter reuses or
+   creates a private key and one-year certificate in `~/.giga-link` and prints the
    certificate fingerprint and available interface names.
 2. Copy each **public** `cert.pem` to the other computer as `~/.giga-link/peer.pem`
    over a trusted channel. Compare the received fingerprint with the original
@@ -48,7 +55,8 @@ Skip this section for same-machine use. To pair two computers:
    and provide the same value to both MCP processes via `GIGA_LINK_SECRET`.
 4. Write `~/.giga-link/config.json` on each computer using the examples below.
    Substitute your actual interface names. Machine names are arbitrary, not OS
-   identifiers. Reconnect the MCP servers after changing their startup settings.
+   identifiers. Reconnect all MCP processes after changing startup settings so
+   an unpaired listener does not keep the LAN port.
 5. Ping from both chats, then send to one of the returned addresses. A ping
    lists registered aliases, not proof that an agent will respond.
 
@@ -76,7 +84,7 @@ on both machines and update the addresses manually if they change.
   it before sending any request, including a ping. Never trust a fingerprint
   supplied by discovery. Keep each TLS private key on its own machine.
 - Set the same random `GIGA_LINK_SECRET` environment variable on both machines.
-  Require it as a bearer token on every HTTPS request. Keep it out of config
+  Require it as a bearer token on every paired HTTPS request. Keep it out of config
   files, URLs, logs and advertisements.
 - Bind to the selected interface's private IPv4 address. Check incoming source
   and outgoing destination addresses against its directly connected subnet.

@@ -7,7 +7,8 @@ import { type Endpoint, name, port } from "./protocol.ts";
 
 type Advertisement = Endpoint & { name: string };
 
-export async function hosts(): Promise<Advertisement[]> {
+export async function hosts(selected?: string): Promise<Advertisement[]> {
+  if (process.env.GIGA_LINK_LOCAL_ONLY === "1") return [];
   const found = new Map<string, Advertisement>();
   const sockets: mdns.MulticastDNS[] = [];
   const problems = new Set<string>();
@@ -15,6 +16,7 @@ export async function hosts(): Promise<Advertisement[]> {
     for (const nic of Object.values(networkInterfaces()).flat()) {
       if (!nic || nic.internal || nic.family !== "IPv4") continue;
       const ip = nic.address;
+      if (selected && ip !== selected) continue;
       let allowed: (address: string) => boolean;
       try {
         allowed = subnet(ip, nic.netmask);
