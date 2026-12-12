@@ -86,11 +86,14 @@ export async function local(dir: string, machine: string, peer: string, timeoutM
     const post = sender({ ...config, ca: dest.cert, secret: dest.secret });
     return post({ host: loopback, port: dest.port }, data);
   }
+  function remove(alias: string): void {
+    if (handlers.delete(alias)) rmSync(path(alias), { force: true });
+  }
   function close(): void {
-    for (const alias of handlers.keys()) rmSync(path(alias), { force: true });
+    for (const alias of handlers.keys()) remove(alias);
     server.close();
     server.closeAllConnections();
   }
-  return { add, list, route, close };
+  return { add, list, route, remove, close };
 }
 export type Local = Awaited<ReturnType<typeof local>>;

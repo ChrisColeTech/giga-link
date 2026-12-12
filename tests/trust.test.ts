@@ -5,10 +5,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { z } from "zod";
 import { certificate } from "../src/certificate.ts";
 import type { Beacon } from "../src/config.ts";
 import { link } from "../src/link.ts";
 import { local } from "../src/local.ts";
+import { mcp } from "../src/mcp.ts";
 import { listener, probe, sender } from "../src/peer.ts";
 import type { Event } from "../src/protocol.ts";
 import { trust } from "../src/trust.ts";
@@ -88,4 +92,48 @@ test("first send pins both machines, replies survive reconnect and changed ident
   );
   assert.equal(events.length, 2);
   assert.equal((await left.ping("beta")).status, "pong");
+
+  // Another Windows process uses the existing machine trust without receiving a message first.
+  const extra = await local(join(a.dir, "run"), "alpha", "alpha", 3000);
+  t.after(() => extra.close());
+  const windows = mcp(false, connect({ ...a, sessions: extra }, b), 3000);
+  const mac = mcp(true, connect(b, a), 3000);
+  const senderClient = new Client({ name: "opencode", version: "1" });
+  const receiverClient = new Client({ name: "claude-code", version: "1" });
+  const received: string[] = [];
+  receiverClient.setNotificationHandler(
+    z.object({
+      method: z.literal("notifications/claude/channel"),
+      params: z.object({ content: z.string() }),
+    }),
+    (event) => {
+      received.push(event.params.content);
+    },
+  );
+  for (const [server, client] of [
+    [windows, senderClient],
+    [mac, receiverClient],
+  ] as const) {
+    const [outgoing, incoming] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(incoming), client.connect(outgoing)]);
+    t.after(() => client.close());
+  }
+  const to = (await left.ping("beta")).sessions?.find((address) =>
+    address.startsWith("beta/claude-"),
+  );
+  assert(to);
+  const send = () =>
+    senderClient.callTool({
+      name: "send",
+      arguments: { to, text: "Windows two initiating" },
+      _meta: { "ai.opencode/sessionID": "ses_windows_two" },
+    });
+  assert.match(JSON.stringify((await send()).content), /forwarded/);
+  assert.deepEqual(received, ["Windows two initiating"]);
+  const duringWait = receiverClient.callTool({ name: "wait", arguments: {} });
+  await receiverClient.listTools();
+  await send();
+  assert.match(JSON.stringify((await duringWait).content), /Windows two initiating/);
+  await send();
+  assert.equal(received.length, 2);
 });

@@ -17,9 +17,9 @@ function executable(): string {
 export function host(server: Server, channel: boolean, timeout: number, session?: string) {
   let pending: ((event?: Event) => void) | undefined;
   let directOnly = false;
-  function wait(signal: AbortSignal): Promise<Event | undefined> {
+  function wait(signal: AbortSignal, exclusive = false): Promise<Event | undefined> {
     if (pending) throw Error("already_waiting");
-    directOnly = true;
+    directOnly = exclusive;
     return new Promise((resolve) => {
       const abort = () => finish();
       const timer = setTimeout(abort, 45000);

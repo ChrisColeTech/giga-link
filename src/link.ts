@@ -65,7 +65,13 @@ export function link(
       if (!dest) throw Error("unknown_message");
       return send(dest, text, id);
     }
-    return { send, reply, self: `${machine}/${alias}` };
+    return {
+      send,
+      reply,
+      self: `${machine}/${alias}`,
+      close: () => local.remove(alias),
+      hasMessage: (id: string) => replies.has(id),
+    };
   }
   return { connect, ping, list: () => local.list().map((id) => `${machine}/${id}`) };
 }

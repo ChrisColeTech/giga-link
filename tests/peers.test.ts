@@ -88,15 +88,14 @@ test("MCP ping, push to a Claude channel and linked reply over two TLS listeners
   const [one, two] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(one), client.connect(two)]);
   t.after(() => client.close());
-  const pong = await client.callTool({ name: "ping", arguments: { as: "two" } });
-  assert.match(JSON.stringify(pong.content), /pong/);
-  assert.deepEqual((await left.ping()).sessions, ["mac/two"]);
-  const message = await agent.send("mac/two", "Hello");
+  const [recipient] = (await left.ping()).sessions ?? [];
+  assert(recipient?.startsWith("mac/claude-") && recipient);
+  const message = await agent.send(recipient, "Hello");
   assert.equal(message.status, "forwarded");
   assert.deepEqual(events, [`${message.id}:Hello`]);
   const reply = await client.callTool({
     name: "reply",
-    arguments: { as: "two", messageId: message.id, text: "Hi" },
+    arguments: { messageId: message.id, text: "Hi" },
   });
   assert.match(JSON.stringify(reply.content), /forwarded/);
   assert.equal(inbox[0]?.kind === "reply" && inbox[0].replyTo, message.id);

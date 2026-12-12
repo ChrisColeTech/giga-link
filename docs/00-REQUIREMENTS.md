@@ -21,12 +21,13 @@ get an event immediately, without asking an agent to poll an inbox.
 | R9 | Restrict traffic to loopback and the configured local subnet. Reject off-subnet traffic in both directions. |
 | R10 | Discover the named peer via mDNS (Bonjour) by default. Support a static LAN address when multicast is unavailable. Discovery alone never establishes trust. |
 | R11 | Recover from a peer restart or address change in discovery mode without restarting the other process or replaying messages. |
-| R12 | Register an address on first tool use. Distinguish multiple local MCP processes and host-provided session IDs. Never send host IDs over the LAN. |
-| R13 | Offer a named, one-shot `wait` for subagents without independent host routing. No active wait means unavailable for that direct-only alias. |
+| R12 | Register OpenCode sessions on creation or first prompt and Claude Code channels at initialization. Fall back to first messaging tool use for other clients. Never send host IDs over the LAN. |
+| R13 | Offer a named, one-shot `wait` for subagents without independent host routing. Only explicit exclusive mode suppresses subsequent push notifications. |
 | R14 | On first launch, create a machine identity automatically. Advertise on a private LAN before pairing. `hosts()` must find unpaired machines without credentials. |
 | R15 | An unpaired host may answer a machine-only ping. Require pairing to list remote sessions, send or reply. Preserve same-machine operation offline. |
 | R16 | Automatically pair on the first mutual TLS ping, including one initiated by `sessions({machine})` or `send`. Persist both identities. No manual secrets in default mode. |
 | R17 | Reject new peers and changed certificates after the first pairing. Never silently replace trust or downgrade to anonymous message delivery. |
+| R18 | Any session may start a conversation with `send`, even when another process owns the LAN listener. Only `reply` requires a prior message. |
 
 ## Discovery-first implementation plan
 
@@ -62,6 +63,11 @@ get an event immediately, without asking an agent to poll an inbox.
     targeted send pairs automatically and delivers exactly once. Restart,
     verify the same peer can reply, then replace either certificate and
     confirm the request fails without altering stored trust.
+11. Open a second Windows session. Its first tool call sends to a newly
+    connected Mac channel that has not called any tools. Verify the same
+    session receives another push after a normal `wait` completes.
+12. Create an OpenCode session in the project, verify its automatic address
+    appears without a tool call, then delete it and verify removal.
 
 ## Scope
 

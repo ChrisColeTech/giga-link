@@ -13,23 +13,29 @@ Host sessions                                     Host sessions
 ```
 
 Each MCP connection starts a Node.js process. Multiple sessions can share that
-connection. The first tool call registers a random alias or the supplied `as`
-value. The address is `machine/alias`. Use the advertised hostname for LAN
+connection. The address is `machine/alias`. Use the advertised hostname for LAN
 addresses and `local` as shorthand for the current machine.
 
+- The OpenCode v2 project plugin reports session creation, moves, views,
+  archival and deletion. The prompt hook also registers resumed sessions.
+  The plugin hands its MCP process a private temporary directory of empty
+  markers named by local session ID. Watch it for changes and reconcile at
+  startup. No prompt text or message bodies pass through this directory.
 - OpenCode includes `ai.opencode/sessionID` in tool metadata. Map it locally
   to the alias and post through the OpenCode CLI to that session's prompt API.
   The CLI runs without a shell. A peer cannot specify a host session ID.
-- Claude Code receives `notifications/claude/channel` over its own stdio
+- Register Claude Code channels at MCP initialization. Claude Code receives `notifications/claude/channel` over its own stdio
   connection when explicitly enabled. It does not acknowledge processing.
 - A shared host ID cannot identify a distinct child. Give each child its own
-  alias and use `wait` to deliver directly to the requesting tool call. The
-  alias becomes wait-only for its lifetime. Aliases are routing labels, not
+  alias and use `wait` with `exclusive: true` to deliver directly to the
+  requesting tool call without fallback to the parent. Ordinary waits restore
+  push delivery when finished. Aliases are routing labels, not
   isolation between untrusted callers sharing the same host identity.
 - Each process binds an ephemeral loopback HTTPS port. Private per-user files
   in `~/.giga-link/run/<machine>/` hold live routing credentials, never message
-  bodies. Protect this directory like a key. Registrations last until process
-  disconnect. Keep only the last 256 reply references per alias in memory.
+  bodies. Protect this directory like a key. Remove registrations on session
+  removal or process disconnect. Keep the last 256 reply references per alias
+  in memory. Resolve omitted reply aliases within the calling chat only.
 - With LAN mode enabled, the process holding the LAN port forwards inbound
   requests through the same local routing path. Remaining processes attempt
   to take over the port every two seconds. No separate daemon is required.
@@ -134,6 +140,8 @@ on both machines and update the addresses manually if they change.
 | `main` | Startup, wiring and shutdown | Message handling rules |
 | `config` | Reading and validating settings once at startup | Network I/O |
 | `mcp` | Tool registration, session mapping and tool results | HTTP details |
+| `registration` | Automatic addresses, chat aliases and removal | LAN transport |
+| `opencode` | OpenCode session lifecycle events | Message delivery |
 | `host` | Event delivery to one host session or wait call | LAN discovery |
 | `local` | Per-user registrations and loopback delivery | Host APIs |
 | `lan` | LAN port ownership and peer address hints | Host APIs |

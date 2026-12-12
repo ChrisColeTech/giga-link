@@ -11,10 +11,11 @@ computers. Addresses identify sessions, not operating systems.
    IPv4 interface. No pairing or config file is needed for discovery.
 2. Run `npm run hosts` on either computer. The results can include this machine.
    Keep the MCP server running; the scan itself does not start an advertiser.
-3. Ask the receiving agent to call `ping({as: "developer"})` to register.
-4. On the other computer, call `sessions({machine: "other-host"})` using the
-   advertised name. Send to a returned address, for example
-   `send({to: "other-host/developer", text: "Ready?"})`.
+3. Call `sessions({machine: "other-host"})` using the advertised machine
+   name. OpenCode and Claude Code sessions appear automatically with the
+   included project integrations. Send to a returned address, for example
+   `send({to: "other-host/claude-1234567890", text: "Ready?"})`.
+   Either side can send first. The recipient does not have to ping or introduce itself.
 
 **Automatic pairing:** On a trusted private LAN, the first mutual TLS ping
 connects the two machines. `ping`, `sessions` and `send` do this automatically.
@@ -36,20 +37,23 @@ Use Node.js 24.11+ and run `npm ci` in the repository. No LAN configuration
 is needed. Open two chats in this project under the same OS user.
 
 - **OpenCode v2:** `opencode mcp list` should show `giga-link` connected.
-  The project config starts it automatically. The `opencode` executable
+  The project plugin registers new chats and subagents on creation or first
+  prompt, and removes routes on archive, deletion or moving out of the project.
+  Use `/reload` after upgrading. The `opencode` executable
   must be available to Node for incoming prompts. Set `GIGA_LINK_OPENCODE`
   to its absolute executable path if needed.
 - **Claude Code:** run `claude --dangerously-load-development-channels server:giga-link`
   interactively and approve the project server and development channel.
   This [preview flag](https://code.claude.com/docs/en/channels-reference)
   enables custom channel events for this session. Check the Channels banner.
+  Each channel registers as soon as the MCP connection initializes.
 - **Other MCP clients:** launch `node /absolute/path/to/giga-link/src/main.ts`
   over stdio. Use `wait` for direct delivery if the host lacks push support.
 
-In the first chat say **“Use giga-link to ping as reviewer.”** In the second,
-say **“Ping as builder, then send ‘Ready?’ to local/reviewer.”** Ask the
-reviewer to reply using the received ID. Repeat the same `as` value for each
-tool call, or omit it throughout to use an automatically assigned address.
+Open two chats in this project. In either one say **“Use giga-link to list
+sessions and send ‘Ready?’ to the other chat.”** No registration step is
+needed. `as` creates an optional extra address. Without `as`, replies select
+the address that received the message in this chat.
 
 ## Tools
 
@@ -69,14 +73,16 @@ advertise. Use `ping` to check a paired machine and list registered sessions.
 
 OpenCode provides its own session ID on tool calls. giga-link keeps that ID
 local. Claude Code channels target the connected chat. If a subagent shares
-the parent's host session, have it call `wait` with a unique alias **before**
-sending. Once an alias uses `wait`, it accepts messages only during an active
-wait, so they cannot fall through to the parent. No messages are stored.
+the parent's host session, have it call `wait({as: "worker", exclusive: true})`
+before sending. Exclusive waits prevent fallback to the parent. Ordinary waits
+resume host notifications after the call ends. No messages are stored.
 
 `pong` confirms a running server. `forwarded` confirms a handoff, not a read
 receipt. Claude Code can silently drop events if Channels is disabled. Only
 an explicit reply confirms a response. A listed address can outlive a chat
-if the host keeps its MCP process open.
+if the host keeps its MCP process open. `notification_unavailable` means the
+remote machine could not hand the message to that session. Refresh the session
+list and check that the receiving host has its channel or plugin enabled.
 
 ## How it works
 

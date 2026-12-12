@@ -1,0 +1,91 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+// Only use the OpenCode v2 server hook surface. No plugin runtime is bundled.
+type Location = { directory: string };
+type Lifecycle = {
+  type: string;
+  location?: Location;
+  data: { sessionID: string; location?: Location };
+};
+type Context = {
+  location: Location;
+  event: { subscribe(options: { types: string[]; signal: AbortSignal }): AsyncIterable<Lifecycle> };
+  session: {
+    hook(name: "prompt", callback: (event: { sessionID: string }) => void): Promise<unknown>;
+  };
+  mcp: {
+    transform(
+      callback: (editor: {
+        get(name: string): { type: string } | undefined;
+        update(
+          name: string,
+          callback: (server: { environment?: Record<string, string> }) => void,
+        ): void;
+      }) => void,
+    ): Promise<unknown>;
+  };
+};
+
+export default {
+  id: "giga-link-presence",
+  async setup(ctx: Context): Promise<() => void> {
+    const dir = mkdtempSync(join(tmpdir(), "giga-link-presence-"));
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const active = new Set<string>();
+    const here = (location: Location): boolean =>
+      resolve(location.directory) === resolve(ctx.location.directory);
+    function report(id: string, online: boolean): void {
+      if (signal.aborted || !/^ses_[\w-]+$/.test(id) || active.has(id) === online) return;
+      try {
+        const file = join(dir, id);
+        if (online) {
+          writeFileSync(file, "", { mode: 0o600 });
+          active.add(id);
+        } else {
+          rmSync(file, { force: true });
+          active.delete(id);
+        }
+      } catch {
+        console.error("giga-link: unable to publish chat presence");
+      }
+    }
+    await ctx.session.hook("prompt", ({ sessionID }) => report(sessionID, true));
+    async function follow(): Promise<void> {
+      const types = [
+        "session.created",
+        "session.viewed",
+        "session.moved",
+        "session.archived",
+        "session.deleted",
+        "session.unarchived",
+      ];
+      for await (const event of ctx.event.subscribe({ types, signal })) {
+        const id = event.data.sessionID;
+        if (event.type === "session.archived" || event.type === "session.deleted")
+          report(id, false);
+        else if (event.type === "session.moved")
+          report(id, !!event.data.location && here(event.data.location));
+        else {
+          const location = event.data.location ?? event.location;
+          if (location && here(location)) report(id, true);
+        }
+      }
+    }
+    void follow().catch(() => {
+      if (!signal.aborted) console.error("giga-link: session event stream unavailable");
+    });
+    await ctx.mcp.transform((editor) => {
+      if (editor.get("giga-link")?.type === "local")
+        editor.update("giga-link", (server) => {
+          server.environment = { ...server.environment, GIGA_LINK_PRESENCE: dir };
+        });
+    });
+    return () => {
+      controller.abort();
+      rmSync(dir, { recursive: true, force: true });
+    };
+  },
+};
