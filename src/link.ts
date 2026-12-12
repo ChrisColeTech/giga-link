@@ -9,11 +9,19 @@ export function link(
   local: Local,
   peer?: string,
   remote?: Request,
-  discoverPing?: (target: string) => Promise<Receipt>,
+  discover?: (target: string, data: Packet) => Promise<Receipt>,
 ) {
   async function exchange(destination: string, data: Packet): Promise<Receipt> {
-    const route = destination === machine ? local.route : destination === peer ? remote : undefined;
-    if (!route) throw Error(!peer && discoverPing ? "pairing_required" : "unknown_machine");
+    if (destination === "local" && peer !== "local") destination = machine;
+    const route =
+      destination === machine
+        ? local.route
+        : destination === peer
+          ? remote
+          : !peer && discover
+            ? (packet: Packet) => discover(destination, packet)
+            : undefined;
+    if (!route) throw Error("unknown_machine");
     const result = await route(data);
     if (
       result.id !== data.id ||
@@ -25,14 +33,11 @@ export function link(
   }
   async function ping(target = peer ?? machine) {
     const start = performance.now();
-    if (!peer && target !== machine && discoverPing) {
-      const pong = await discoverPing(target);
-      return { ...pong, verified: false, latencyMs: Math.round(performance.now() - start) };
-    }
     const result = await exchange(target, { id: randomUUID(), kind: "ping", from: machine });
     return {
       ...result,
-      sessions: result.sessions?.map((id) => `${target}/${id}`),
+      sessions: result.sessions?.map((id) => `${result.from}/${id}`),
+      verified: true,
       latencyMs: Math.round(performance.now() - start),
     };
   }

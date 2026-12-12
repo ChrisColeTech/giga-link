@@ -14,7 +14,8 @@ Host sessions                                     Host sessions
 
 Each MCP connection starts a Node.js process. Multiple sessions can share that
 connection. The first tool call registers a random alias or the supplied `as`
-value. The address is `machine/alias`. The default machine name is `local`.
+value. The address is `machine/alias`. Use the advertised hostname for LAN
+addresses and `local` as shorthand for the current machine.
 
 - OpenCode includes `ai.opencode/sessionID` in tool metadata. Map it locally
   to the alias and post through the OpenCode CLI to that session's prompt API.
@@ -37,12 +38,31 @@ value. The address is `machine/alias`. The default machine name is `local`.
 
 Discovery precedes pairing. With no config, reuse or generate the local TLS
 identity, select a private IPv4 interface and advertise a normalized hostname
-on the LAN. Bind a discovery-only listener that can return a machine-only
-`pong` and has no access to session routing. An advertisement is not proof
-of identity. With no suitable interface, or `GIGA_LINK_LOCAL_ONLY=1`, use
-loopback only. Explicit pairing replaces the discovery-only listener.
+on the LAN. With no suitable interface, or `GIGA_LINK_LOCAL_ONLY=1`, use
+loopback only. An advertisement is not proof of identity.
 
-Skip this section for same-machine use. To pair two computers:
+### Default: trust on first use
+
+- `hosts()` only discovers addresses. An anonymous ping returns no sessions.
+- A targeted `ping`, `sessions` or first `send` negotiates mutual TLS using
+  each machine's certificate. Only a ping can establish a new pin. The server
+  pins the first valid client certificate and name before returning sessions.
+  The caller checks the matching pong, name, protocol and server certificate
+  before saving the pin. Send message bodies only over pinned connections.
+- The first contact is trusted, not independently verified. Use a trusted LAN.
+  Each installation accepts one machine. A private, atomically created
+  `~/.giga-link/trusted-peer.json` binds its name to its certificate across
+  restarts and IP changes. Reject a different peer or certificate. Never
+  downgrade to anonymous messaging on errors.
+- To intentionally change peers or renew a certificate, stop the servers,
+  confirm the new identity with the other operator, move the old trust record
+  aside on both computers, restart and reconnect. Keep your own `key.pem`
+  private. `npm run identity` displays the local fingerprint.
+
+### Optional explicit configuration
+
+An existing `config.json` selects the manual mode instead of automatic trust.
+Use this mode for static IPs or to pin a peer before first contact:
 
 1. Run `npm ci` and `npm run identity` in each checkout. The latter reuses or
    creates a private key and one-year certificate in `~/.giga-link` and prints the
@@ -79,11 +99,11 @@ on both machines and update the addresses manually if they change.
 
 ### Pairing and LAN limits
 
-- Before first contact, exchange each machine's TLS certificate fingerprint
+- In manual mode, before first contact, exchange each machine's TLS certificate fingerprint
   over a trusted channel. Store the expected peer fingerprint locally. Verify
   it before sending any request, including a ping. Never trust a fingerprint
   supplied by discovery. Keep each TLS private key on its own machine.
-- Set the same random `GIGA_LINK_SECRET` environment variable on both machines.
+- In manual mode, set the same random `GIGA_LINK_SECRET` environment variable on both machines.
   Require it as a bearer token on every paired HTTPS request. Keep it out of config
   files, URLs, logs and advertisements.
 - Bind to the selected interface's private IPv4 address. Check incoming source
@@ -120,6 +140,7 @@ on both machines and update the addresses manually if they change.
 | `link` | Ping, send, reply and delivery outcomes | MCP SDK, HTTP and environment variables |
 | `discovery` | LAN advertisements, browsing and address expiry | Authentication, MCP SDK |
 | `peer` | HTTPS requests, listener, authentication and deadlines | MCP SDK, mDNS |
+| `trust` | First-use pairing, durable pins and identity checks | MCP SDK, mDNS |
 | `protocol` | Shared message schemas, limits and error codes | I/O and runtime state |
 
 Pass transport and notification functions into `link` at startup. Keep the
@@ -130,6 +151,7 @@ shared contract independent of the adapters. No cycles.
 | MCP tool | Peer endpoint | Success |
 | --- | --- | --- |
 | `ping()` | `POST /ping` | `pong` with request ID and peer name |
+| `sessions({machine})` | `POST /ping` | Registered session addresses |
 | `send({to, text})` | `POST /message` | `forwarded` with message ID |
 | `reply(messageId, text)` | `POST /reply` | `forwarded` with a new ID linked to the original |
 

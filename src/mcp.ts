@@ -54,6 +54,20 @@ export function mcp(channel: boolean, tools: Link, timeout: number): McpServer {
     async () => ({ content: [{ type: "text", text: JSON.stringify(await hosts()) }] }),
   );
   server.registerTool(
+    "sessions",
+    {
+      description:
+        "List registered sessions on a machine. First contact automatically pins the peer certificate.",
+      inputSchema: { ...identity, machine: name.optional() },
+    },
+    (input, extra) =>
+      call(
+        extra._meta?.["ai.opencode/sessionID"],
+        input.as,
+        async () => (await tools.ping(input.machine)).sessions ?? [],
+      ),
+  );
+  server.registerTool(
     "ping",
     {
       description: "Join this chat, list local sessions and ping a machine to list its sessions.",

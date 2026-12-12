@@ -25,6 +25,8 @@ get an event immediately, without asking an agent to poll an inbox.
 | R13 | Offer a named, one-shot `wait` for subagents without independent host routing. No active wait means unavailable for that direct-only alias. |
 | R14 | On first launch, create a machine identity automatically. Advertise on a private LAN before pairing. `hosts()` must find unpaired machines without credentials. |
 | R15 | An unpaired host may answer a machine-only ping. Require pairing to list remote sessions, send or reply. Preserve same-machine operation offline. |
+| R16 | Automatically pair on the first mutual TLS ping, including one initiated by `sessions({machine})` or `send`. Persist both identities. No manual secrets in default mode. |
+| R17 | Reject new peers and changed certificates after the first pairing. Never silently replace trust or downgrade to anonymous message delivery. |
 
 ## Discovery-first implementation plan
 
@@ -56,8 +58,10 @@ get an event immediately, without asking an agent to poll an inbox.
    one child, verify only its wait receives the message, and reject a reply
    attempted from a different session.
 10. Start two fresh machines without credentials. Each should see the other in
-    `hosts()`. An unpaired ping must not disclose session names. Reject messages
-    until paired. Restart and confirm the identity fingerprint stays the same.
+    `hosts()`. An anonymous ping must not disclose session names. The first
+    targeted send pairs automatically and delivers exactly once. Restart,
+    verify the same peer can reply, then replace either certificate and
+    confirm the request fails without altering stored trust.
 
 ## Scope
 

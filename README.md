@@ -11,9 +11,20 @@ computers. Addresses identify sessions, not operating systems.
    IPv4 interface. No pairing or config file is needed for discovery.
 2. Run `npm run hosts` on either computer. The results can include this machine.
    Keep the MCP server running; the scan itself does not start an advertiser.
-3. Use `ping({machine: "other-host"})` for an unverified machine-only response.
-   This includes discovery time. [Pair the machines](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#peer-configuration)
-   before listing remote sessions or sending messages.
+3. Ask the receiving agent to call `ping({as: "developer"})` to register.
+4. On the other computer, call `sessions({machine: "other-host"})` using the
+   advertised name. Send to a returned address, for example
+   `send({to: "other-host/developer", text: "Ready?"})`.
+
+**Automatic pairing:** On a trusted private LAN, the first mutual TLS ping
+connects the two machines. `ping`, `sessions` and `send` do this automatically.
+No secret or certificate copying is needed. The first peer to connect can
+become the trusted peer; `hosts()` alone never establishes trust. Both machines
+remember the certificate in `~/.giga-link/trusted-peer.json`. A different
+machine or a changed certificate is blocked. See [trust and reset](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#peer-configuration).
+
+Upgrade both sides together and reconnect all giga-link MCP processes. If you
+see `peer_upgrade_required`, an older listener is still answering.
 
 Set `GIGA_LINK_INTERFACE` to select a specific network adapter. For loopback
 only, set `GIGA_LINK_LOCAL_ONLY=1` before launching the server. A network that
@@ -50,6 +61,7 @@ advertise. Use `ping` to check a paired machine and list registered sessions.
 | Tool | Purpose |
 | --- | --- |
 | `hosts()` | List LAN advertisements by name, IPv4 address and port. |
+| `sessions({machine: "other-host"})` | Find registered addresses on another computer, automatically pairing on first use. |
 | `ping({as: "builder"})` | Join, show your address, list local sessions and ping the paired machine if configured. |
 | `send({as: "builder", to: "local/reviewer", text: "Ready?"})` | Send to exactly one address. |
 | `reply({as: "reviewer", messageId, text: "Yes"})` | Return to the original sender without copying its address. |
@@ -68,10 +80,9 @@ if the host keeps its MCP process open.
 
 ## How it works
 
-Local routing uses authenticated loopback HTTPS. For two computers, follow
-the [LAN setup](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#peer-configuration).
-Pairing enables direct HTTPS on port `8765` and mDNS discovery or static
-LAN addresses. Use the configured machine name instead of `local`.
+Local routing uses authenticated loopback HTTPS. `local` is shorthand for
+this machine. Remote routing uses direct HTTPS on port `8765` and mDNS
+discovery. Manual configuration is optional for fixed LAN addresses.
 
 Run `npm run check` for strict types, lint, formatting, line limits and tests.
 Tests use loopback peers and simulated host metadata; verify live host delivery

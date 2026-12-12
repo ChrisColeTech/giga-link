@@ -7,7 +7,7 @@ import { type Endpoint, name, port } from "./protocol.ts";
 
 type Advertisement = Endpoint & { name: string };
 
-export async function hosts(selected?: string): Promise<Advertisement[]> {
+export async function hosts(selected?: string, duration = 3000): Promise<Advertisement[]> {
   if (process.env.GIGA_LINK_LOCAL_ONLY === "1") return [];
   const found = new Map<string, Advertisement>();
   const sockets: mdns.MulticastDNS[] = [];
@@ -48,7 +48,7 @@ export async function hosts(selected?: string): Promise<Advertisement[]> {
       );
     }
     if (!sockets.length) throw Error("no_private_ipv4_interface");
-    await delay(3000);
+    await delay(duration);
     if (!found.size && problems.size) throw Error("mdns_scan_incomplete");
     return [...found.values()];
   } finally {
