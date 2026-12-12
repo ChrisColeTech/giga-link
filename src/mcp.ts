@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { host } from "./host.ts";
+import { hosts } from "./hosts.ts";
 import type { link } from "./link.ts";
 import { address, messageId, name, text } from "./protocol.ts";
 
@@ -44,6 +45,14 @@ export function mcp(channel: boolean, tools: Link, timeout: number): McpServer {
       return { isError: true, content: [{ type: "text", text: code }] };
     }
   }
+  server.registerTool(
+    "hosts",
+    {
+      description: "List unverified giga-link LAN advertisements via mDNS. No pairing required.",
+      inputSchema: {},
+    },
+    async () => ({ content: [{ type: "text", text: JSON.stringify(await hosts()) }] }),
+  );
   server.registerTool(
     "ping",
     {

@@ -2,7 +2,7 @@ import mdns from "multicast-dns";
 import type { Config } from "./config.ts";
 import { type Endpoint, endpoint } from "./protocol.ts";
 
-const service = "_giga-link._tcp.local";
+export const service = "_giga-link._tcp.local";
 const lifetime = 30;
 
 export function discovery(c: Config, change: (peer?: Endpoint) => void): () => void {

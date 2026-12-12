@@ -26,8 +26,14 @@ tool call, or omit it throughout to use an automatically assigned address.
 
 ## Tools
 
+Run `npm run hosts` in this checkout or ask your agent to call `hosts()`.
+It listens for three seconds on private IPv4 interfaces. Results are unverified
+advertisements, not proof of pairing. Local-only and static peers do not
+advertise. Use `ping` to check a paired machine and list registered sessions.
+
 | Tool | Purpose |
 | --- | --- |
+| `hosts()` | List LAN advertisements by name, IPv4 address and port. |
 | `ping({as: "builder"})` | Join, show your address, list local sessions and ping the paired machine if configured. |
 | `send({as: "builder", to: "local/reviewer", text: "Ready?"})` | Send to exactly one address. |
 | `reply({as: "reviewer", messageId, text: "Yes"})` | Return to the original sender without copying its address. |
