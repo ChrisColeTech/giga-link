@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -92,6 +92,32 @@ test("first send pins both machines, replies survive reconnect and changed ident
   );
   assert.equal(events.length, 2);
   assert.equal((await left.ping("beta")).status, "pong");
+
+  // An existing pair can add a third machine without replacing its original pins.
+  const third = await machine("gamma");
+  t.after(() => third.close());
+  await assert.rejects(connect(a, third).ping("gamma"), /different_peer_trusted/);
+  const roster = (dir: string, ...names: string[]) =>
+    writeFileSync(join(dir, "peers.json"), JSON.stringify(names));
+  roster(a.dir, "beta", "gamma");
+  roster(b.dir, "alpha", "gamma");
+  roster(third.dir, "alpha", "beta");
+  const three = connect(third, a).connect("three", receive);
+  const [fromA, fromB] = await Promise.all([
+    connect(a, third).ping("gamma"),
+    connect(b, third).ping("gamma"),
+  ]);
+  assert.deepEqual(fromA.sessions, ["gamma/three"]);
+  assert.deepEqual(fromB.sessions, ["gamma/three"]);
+  assert.equal((await three.send("alpha/one", "status?")).status, "forwarded");
+  assert.equal(events.at(-1)?.from, "gamma");
+  assert.deepEqual((await left.ping("beta")).sessions, ["beta/two"]);
+  await assert.rejects(connect(a, impostor).ping("beta"), /peer_identity_changed/);
+  roster(a.dir, "beta");
+  await assert.rejects(connect(a, third).ping("gamma"), /peer_not_allowed/);
+  await assert.rejects(connect(third, a).ping("alpha"), /authentication_failed/);
+  roster(a.dir, "beta", "gamma");
+  assert.equal((await connect(a, third).ping("gamma")).status, "pong");
 
   // Another Windows process uses the existing machine trust without receiving a message first.
   const extra = await local(join(a.dir, "run"), "alpha", "alpha", 3000);

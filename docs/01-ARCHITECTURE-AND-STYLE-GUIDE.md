@@ -56,10 +56,16 @@ loopback only. An advertisement is not proof of identity.
   The caller checks the matching pong, name, protocol and server certificate
   before saving the pin. Send message bodies only over pinned connections.
 - The first contact is trusted, not independently verified. Use a trusted LAN.
-  Each installation accepts one machine. A private, atomically created
+  By default each installation accepts one machine. A private, atomically created
   `~/.giga-link/trusted-peer.json` binds its name to its certificate across
   restarts and IP changes. Reject a different peer or certificate. Never
   downgrade to anonymous messaging on errors.
+- In automatic mode `~/.giga-link/peers.json` optionally lists all permitted
+  remote names as a JSON array. Check membership on incoming and outgoing
+  exchanges, including for the existing partner. Preserve its original pin;
+  atomically pin each new machine in `trusted-peer-<name>.json`. Removing a
+  name blocks access without erasing trust. Keep the roster file while using
+  these pins; deleting it disables roster peers. Static pairing is separate.
 - To intentionally change peers or renew a certificate, stop the servers,
   confirm the new identity with the other operator, move the old trust record
   aside on both computers, restart and reconnect. Keep your own `key.pem`
