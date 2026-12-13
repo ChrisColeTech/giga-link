@@ -6,7 +6,15 @@ import { z } from "zod";
 import { certificate } from "./certificate.ts";
 import type { Config } from "./config.ts";
 import { listener, sender } from "./peer.ts";
-import { type Event, name, type Packet, port, type Receipt } from "./protocol.ts";
+import {
+  type Detail,
+  detail,
+  type Event,
+  name,
+  type Packet,
+  port,
+  type Receipt,
+} from "./protocol.ts";
 
 const loopback = "127.0.0.1";
 const record = z.object({ port, pid: z.int().positive(), secret: z.string(), cert: z.string() });
@@ -46,14 +54,35 @@ export async function local(dir: string, machine: string, peer: string, timeoutM
     cert: config.cert,
   });
   const path = (alias: string): string => join(dir, `${name.parse(alias)}.json`);
+  const aboutPath = (alias: string): string => join(dir, `${name.parse(alias)}.about`);
+  function erase(alias: string): void {
+    rmSync(path(alias), { force: true });
+    rmSync(aboutPath(alias), { force: true });
+  }
+  function describe(alias: string, data: Detail): void {
+    if (handlers.has(alias)) writeFileSync(aboutPath(alias), JSON.stringify(data), { mode: 0o600 });
+  }
+  // Missing or half-written details are cosmetic. Never hide the session itself.
+  function about(aliases: string[]): Record<string, Detail> {
+    const found: Record<string, Detail> = {};
+    let budget = 6000;
+    for (const alias of aliases) {
+      try {
+        const data = detail.parse(JSON.parse(readFileSync(aboutPath(alias), "utf8")));
+        budget -= Buffer.byteLength(JSON.stringify(data)) + alias.length + 4;
+        if (budget < 0) break;
+        found[alias] = data;
+      } catch {}
+    }
+    return found;
+  }
   function lookup(alias: string): z.infer<typeof record> | undefined {
     try {
       const data = record.parse(JSON.parse(readFileSync(path(alias), "utf8")));
       try {
         process.kill(data.pid, 0);
       } catch (error) {
-        if (error instanceof Error && "code" in error && error.code === "ESRCH")
-          rmSync(path(alias), { force: true });
+        if (error instanceof Error && "code" in error && error.code === "ESRCH") erase(alias);
         return undefined;
       }
       return data;
@@ -80,20 +109,23 @@ export async function local(dir: string, machine: string, peer: string, timeoutM
   }
   async function route(data: Packet): Promise<Receipt> {
     const base = { id: data.id, from: machine };
-    if (data.kind === "ping") return { ...base, status: "pong", sessions: list() };
+    if (data.kind === "ping") {
+      const sessions = list();
+      return { ...base, status: "pong", sessions, details: about(sessions) };
+    }
     const dest = lookup(data.to);
     if (!dest) return { ...base, status: "notification_unavailable" };
     const post = sender({ ...config, ca: dest.cert, secret: dest.secret });
     return post({ host: loopback, port: dest.port }, data);
   }
   function remove(alias: string): void {
-    if (handlers.delete(alias)) rmSync(path(alias), { force: true });
+    if (handlers.delete(alias)) erase(alias);
   }
   function close(): void {
     for (const alias of handlers.keys()) remove(alias);
     server.close();
     server.closeAllConnections();
   }
-  return { add, list, route, remove, close };
+  return { add, describe, list, route, remove, close };
 }
 export type Local = Awaited<ReturnType<typeof local>>;

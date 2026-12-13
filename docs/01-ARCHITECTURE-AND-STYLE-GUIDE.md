@@ -18,8 +18,8 @@ addresses and `local` as shorthand for the current machine.
 
 - The OpenCode v2 project plugin reports session creation, moves, views,
   archival and deletion. The prompt hook also registers resumed sessions.
-  The plugin hands its MCP process a private temporary directory of empty
-  markers named by local session ID. Watch it for changes and reconcile at
+  The plugin hands its MCP process a private temporary directory of
+  markers named by local session ID, holding only the title, folder name and model. Watch it for changes and reconcile at
   startup. No prompt text or message bodies pass through this directory.
 - OpenCode includes `ai.opencode/sessionID` in tool metadata. Map it locally
   to the alias and post through the OpenCode CLI to that session's prompt API.
@@ -39,6 +39,10 @@ addresses and `local` as shorthand for the current machine.
 - With LAN mode enabled, the process holding the LAN port forwards inbound
   requests through the same local routing path. Remaining processes attempt
   to take over the port every two seconds. No separate daemon is required.
+
+Display details live in an `.about` file beside each registration. Receipts are
+strict in older versions, so include details only when a request carries the
+`x-giga-link-details` header, and cap their total size. Treat titles as data.
 
 ## Peer configuration
 
@@ -147,6 +151,7 @@ on both machines and update the addresses manually if they change.
 | `mcp` | Tool registration, session mapping and tool results | HTTP details |
 | `registration` | Automatic addresses, chat aliases and removal | LAN transport |
 | `opencode` | OpenCode session lifecycle events | Message delivery |
+| `claude` | Reading the title and folder of a Claude Code chat | LAN transport |
 | `host` | Event delivery to one host session or wait call | LAN discovery |
 | `local` | Per-user registrations and loopback delivery | Host APIs |
 | `lan` | LAN port ownership and peer address hints | Host APIs |

@@ -88,6 +88,16 @@ if the host keeps its MCP process open. `notification_unavailable` means the
 remote machine could not hand the message to that session. Refresh the session
 list and check that the receiving host has its channel or plugin enabled.
 
+## Tell chats apart
+
+`sessions` returns each address with the app, chat title, folder name and model
+when the host provides them. Claude Code does not provide the model. An entry
+with `chat` is an extra name (`as`) for that chat. Paired computers can see
+these details. An older peer still connects, but returns addresses only.
+
+Set `GIGA_LINK_NAME=main` before starting Claude Code for the fixed address
+`claude-main`. If the name is in use, an automatic address is chosen instead.
+
 ## How it works
 
 Local routing uses authenticated loopback HTTPS. `local` is shorthand for

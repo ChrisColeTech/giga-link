@@ -28,6 +28,7 @@ get an event immediately, without asking an agent to poll an inbox.
 | R16 | Automatically pair on the first mutual TLS ping, including one initiated by `sessions({machine})` or `send`. Persist both identities. No manual secrets in default mode. |
 | R17 | Pin each new machine independently. Reject changed certificates. An optional roster restricts both directions to its listed names. Never silently replace trust or downgrade to anonymous message delivery. |
 | R18 | Any session may start a conversation with `send`, even when another process owns the LAN listener. Only `reply` requires a prior message. |
+| R19 | `sessions` identifies each chat by app, title, folder name and model when the host exposes them. Share these only with paired peers that request them. Missing details never hide a session. |
 
 ## Discovery-first implementation plan
 
@@ -68,6 +69,8 @@ get an event immediately, without asking an agent to poll an inbox.
     session receives another push after a normal `wait` completes.
 12. Create an OpenCode session in the project, verify its automatic address
     appears without a tool call, then delete it and verify removal.
+13. List sessions from another computer. Each shows its title and app. Rename a
+    chat and verify the new title. An older peer still pairs, lists and sends.
 
 ## Scope
 

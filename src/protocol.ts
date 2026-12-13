@@ -17,9 +17,20 @@ export const packet = z.discriminatedUnion("kind", [
 ]);
 export type Packet = z.infer<typeof packet>;
 export type Event = Exclude<Packet, { kind: "ping" }>;
+const label = z.string().max(80).optional();
+// Display hints from the host. `chat` names the automatic address of the same chat.
+export const detail = z.object({
+  app: label,
+  title: label,
+  folder: label,
+  model: label,
+  chat: name.optional(),
+});
+export type Detail = z.infer<typeof detail>;
 export const receipt = z.strictObject({
   ...base,
   sessions: z.array(name).max(256).optional(),
+  details: z.record(name, detail).optional(),
   status: z.enum(["pong", "forwarded", "notification_unavailable"]),
 });
 export type Receipt = z.infer<typeof receipt>;

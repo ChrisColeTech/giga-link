@@ -6,6 +6,8 @@ import type { Beacon, Config } from "./config.ts";
 import { type Endpoint, type Packet, packet, type Receipt } from "./protocol.ts";
 
 type Receive = (data: Packet) => Promise<Receipt>;
+// Older peers reject unknown receipt fields, so send details only when asked.
+const wants = { "x-giga-link-details": "1" };
 type Verify = (data: Packet, certificate: X509Certificate) => void;
 export function listener(c: Beacon, receive?: Receive, verify?: Verify): Server;
 export function listener(c: Config, receive: Receive): Server;
@@ -59,10 +61,11 @@ export function listener(c: Config | Beacon, receive?: Receive, verify?: Verify)
         res.setHeader("x-giga-link", "tofu-v1");
       }
       try {
-        const result =
+        const result: Receipt =
           (token || mutual) && receive
             ? await receive(data)
             : { id: data.id, from: c.name, status: "pong" };
+        if (!req.headers["x-giga-link-details"]) delete result.details;
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
       } catch {
         res.writeHead(503).end();
@@ -98,7 +101,7 @@ export async function probe(
         ...(remember ? { cert: c.cert, key: c.key } : {}),
         headers: {
           "content-type": "application/json",
-          ...(remember ? { "x-giga-link": "tofu-v1" } : {}),
+          ...(remember ? { ...wants, "x-giga-link": "tofu-v1" } : {}),
         },
       },
       (res) => {
@@ -154,7 +157,7 @@ export function sender(
             rejectUnauthorized: true,
             checkServerIdentity: (_, cert) =>
               cert.fingerprint256 === pin ? undefined : Error("pin_mismatch"),
-            headers: { ...auth, "content-type": "application/json" },
+            headers: { ...auth, ...wants, "content-type": "application/json" },
           },
           (res) => {
             if (

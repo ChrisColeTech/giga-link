@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Local } from "./local.ts";
-import { address, type Event, type Packet, type Receipt } from "./protocol.ts";
+import { address, type Detail, type Event, type Packet, type Receipt } from "./protocol.ts";
 
 export type Request = (data: Packet) => Promise<Receipt>;
 
@@ -34,12 +34,18 @@ export function link(
   async function ping(target = peer ?? machine) {
     const start = performance.now();
     const result = await exchange(target, { id: randomUUID(), kind: "ping", from: machine });
+    const { details, ...receipt } = result;
     return {
-      ...result,
+      ...receipt,
+      ...(details ? { details } : {}),
       sessions: result.sessions?.map((id) => `${result.from}/${id}`),
       verified: true,
       latencyMs: Math.round(performance.now() - start),
     };
+  }
+  async function sessions(target?: string): Promise<({ address: string } & Detail)[]> {
+    const { details, sessions: found = [] } = await ping(target);
+    return found.map((id) => ({ address: id, ...details?.[id.slice(id.indexOf("/") + 1)] }));
   }
   function connect(alias: string, notify: (data: Event) => Promise<boolean>) {
     const replies = new Map<string, string>();
@@ -70,8 +76,9 @@ export function link(
       reply,
       self: `${machine}/${alias}`,
       close: () => local.remove(alias),
+      describe: (data: Detail) => local.describe(alias, data),
       hasMessage: (id: string) => replies.has(id),
     };
   }
-  return { connect, ping, list: () => local.list().map((id) => `${machine}/${id}`) };
+  return { connect, ping, sessions, list: () => local.list().map((id) => `${machine}/${id}`) };
 }
