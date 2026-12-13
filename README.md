@@ -19,18 +19,14 @@ computers. Addresses identify sessions, not operating systems.
 
 **Automatic pairing:** On a trusted private LAN, the first mutual TLS ping
 connects the two machines. `ping`, `sessions` and `send` do this automatically.
-No secret or certificate copying is needed. The first peer to connect can
-become the trusted peer; `hosts()` alone never establishes trust. Both machines
-remember the certificate in `~/.giga-link/trusted-peer.json`. A different
-machine or a changed certificate is blocked by default.
+Each new machine name pairs independently, with no roster or secret to copy.
+`hosts()` alone never establishes trust. A changed certificate for a known
+name is rejected. Existing pairings survive upgrades.
 
-**More than two computers:** In automatic mode, create `~/.giga-link/peers.json`
-on each computer with the complete list of allowed remote names from `hosts()`.
-For example, on `laptop` use `["studio", "desktop"]`, on `studio` use
-`["laptop", "desktop"]`, and on `desktop` use `["laptop", "studio"]`.
-Include any existing partner. Each name is pinned independently on first
-contact; only use this on a trusted LAN. Remove a name to block it, or use
-`[]` to block all remote sessions. See [trust and reset](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#default-trust-on-first-use).
+To restrict automatic pairing, optionally list all allowed remote names in
+`~/.giga-link/peers.json`, e.g. `["studio", "desktop"]`. Use `[]` to block all
+remote sessions. Deleting the file restores automatic pairing for new names.
+See [trust and reset](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#default-trust-on-first-use).
 
 Upgrade both sides together and reconnect all giga-link MCP processes. If you
 see `peer_upgrade_required`, an older listener is still answering.

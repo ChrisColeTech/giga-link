@@ -4,7 +4,6 @@ import {
   linkSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -17,7 +16,7 @@ import { type Endpoint, name, type Packet, type Receipt } from "./protocol.ts";
 
 const record = z.strictObject({ machine: name, cert: z.string() });
 
-// Keep the original single-peer pin. An explicit roster opts into per-machine pins.
+// Preserve the original partner's pin and independently pin every new machine.
 export function trust(c: Beacon, dir: string) {
   const legacy = join(dir, "trusted-peer.json");
   const roster = join(dir, "peers.json");
@@ -25,21 +24,15 @@ export function trust(c: Beacon, dir: string) {
   function pin(machine: string): string {
     name.parse(machine);
     if (machine === c.name || machine === "local") throw Error("reserved_machine");
-    const multi = existsSync(roster);
-    if (multi) {
+    if (existsSync(roster)) {
       const peers = z.array(name).parse(JSON.parse(readFileSync(roster, "utf8")));
       if (!peers.includes(machine)) throw Error("peer_not_allowed");
     }
     if (existsSync(legacy)) {
       const trusted = record.parse(JSON.parse(readFileSync(legacy, "utf8")));
       if (trusted.machine === machine) return legacy;
-      if (!multi) throw Error("different_peer_trusted");
     }
-    const file = join(dir, `trusted-peer-${machine}.json`);
-    if (multi) return file;
-    if (existsSync(dir) && readdirSync(dir).some((entry) => entry.startsWith("trusted-peer-")))
-      throw Error("peer_roster_required");
-    return legacy;
+    return join(dir, `trusted-peer-${machine}.json`);
   }
   function known(machine: string): string | undefined {
     const file = pin(machine);

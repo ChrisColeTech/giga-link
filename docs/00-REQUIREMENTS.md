@@ -10,7 +10,7 @@ get an event immediately, without asking an agent to poll an inbox.
 
 | ID | Requirement |
 | --- | --- |
-| R1 | Run the same TypeScript / Node.js MCP server on each host. Local sessions require no pairing. LAN mode supports one partner by default or an explicit roster. |
+| R1 | Run the same TypeScript / Node.js MCP server on each host. Local sessions require no pairing. LAN mode supports multiple automatic pairings without a roster. |
 | R2 | `ping()` returns a matching `pong`, peer identity and round-trip time, or a clear failure within a configured deadline. |
 | R3 | `send({to, text})` targets one machine/session address and returns a message ID and delivery outcome. |
 | R4 | `reply(messageId, text)` sends a new message referencing the original ID. Replies are explicit, never automatic. |
@@ -26,7 +26,7 @@ get an event immediately, without asking an agent to poll an inbox.
 | R14 | On first launch, create a machine identity automatically. Advertise on a private LAN before pairing. `hosts()` must find unpaired machines without credentials. |
 | R15 | An unpaired host may answer a machine-only ping. Require pairing to list remote sessions, send or reply. Preserve same-machine operation offline. |
 | R16 | Automatically pair on the first mutual TLS ping, including one initiated by `sessions({machine})` or `send`. Persist both identities. No manual secrets in default mode. |
-| R17 | Reject unlisted additional peers and changed certificates. An explicit roster restricts both directions to its listed names, each pinned separately. Never silently replace trust or downgrade to anonymous message delivery. |
+| R17 | Pin each new machine independently. Reject changed certificates. An optional roster restricts both directions to its listed names. Never silently replace trust or downgrade to anonymous message delivery. |
 | R18 | Any session may start a conversation with `send`, even when another process owns the LAN listener. Only `reply` requires a prior message. |
 
 ## Discovery-first implementation plan

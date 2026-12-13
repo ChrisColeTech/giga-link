@@ -93,15 +93,19 @@ test("first send pins both machines, replies survive reconnect and changed ident
   assert.equal(events.length, 2);
   assert.equal((await left.ping("beta")).status, "pong");
 
-  // An existing pair can add a third machine without replacing its original pins.
+  // Simulate upgrading an existing pair. A third machine needs no configuration.
+  for (const [self, peer] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    writeFileSync(
+      join(self.dir, "trusted-peer.json"),
+      JSON.stringify({ machine: peer.cfg.name, cert: peer.cfg.cert }),
+    );
+    rmSync(join(self.dir, `trusted-peer-${peer.cfg.name}.json`));
+  }
   const third = await machine("gamma");
   t.after(() => third.close());
-  await assert.rejects(connect(a, third).ping("gamma"), /different_peer_trusted/);
-  const roster = (dir: string, ...names: string[]) =>
-    writeFileSync(join(dir, "peers.json"), JSON.stringify(names));
-  roster(a.dir, "beta", "gamma");
-  roster(b.dir, "alpha", "gamma");
-  roster(third.dir, "alpha", "beta");
   const three = connect(third, a).connect("three", receive);
   const [fromA, fromB] = await Promise.all([
     connect(a, third).ping("gamma"),
@@ -113,6 +117,9 @@ test("first send pins both machines, replies survive reconnect and changed ident
   assert.equal(events.at(-1)?.from, "gamma");
   assert.deepEqual((await left.ping("beta")).sessions, ["beta/two"]);
   await assert.rejects(connect(a, impostor).ping("beta"), /peer_identity_changed/);
+  await assert.rejects(connect(third, impostor).ping("beta"), /peer_identity_changed/);
+  const roster = (dir: string, ...names: string[]) =>
+    writeFileSync(join(dir, "peers.json"), JSON.stringify(names));
   roster(a.dir, "beta");
   await assert.rejects(connect(a, third).ping("gamma"), /peer_not_allowed/);
   await assert.rejects(connect(third, a).ping("alpha"), /authentication_failed/);
