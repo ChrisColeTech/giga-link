@@ -3,10 +3,70 @@
 Connect agents and subagents across chats on one computer or multiple LAN
 computers. Addresses identify sessions, not operating systems.
 
+## Install for every project
+
+Opening this repository enables giga-link only in this folder. To use it
+everywhere, run `npm ci` here, then add it to each app you use. Each app keeps
+its own list of servers. Replace `/absolute/path/to` with your checkout.
+
+**Claude Code**
+
+```sh
+claude mcp add -s user giga-link -- node /absolute/path/to/giga-link/src/main.ts --claude-channel
+```
+
+This is enough to list chats, send, and receive through `wait`. For messages to
+arrive by themselves, also start Claude Code with the channel flag, as in
+[Start Claude Code with messages on](#start-claude-code-with-messages-on).
+
+**OpenCode v2** — merge into `~/.config/opencode/opencode.jsonc`, then `/reload`:
+
+```json
+{
+  "plugins": ["/absolute/path/to/giga-link/src/opencode"],
+  "mcp": {
+    "giga-link": {
+      "type": "local",
+      "command": ["node", "/absolute/path/to/giga-link/src/main.ts"],
+      "enabled": true
+    }
+  }
+}
+```
+
+The plugin lists chats automatically and supplies their titles and models. No
+special start command is needed for incoming messages.
+
+## Start Claude Code with messages on
+
+Claude Code delivers pushed messages only when started with
+`--dangerously-load-development-channels server:giga-link`. It asks you to
+accept development channels on every start. A shortcut saves typing the flag:
+
+```sh
+# ~/.zshrc or ~/.bashrc
+claude-link() {
+  if [ -n "$1" ] && [ "${1#-}" = "$1" ]; then
+    local name="$1"; shift
+    set -- --name "$name" "$@"
+    local -x GIGA_LINK_NAME="$name"
+  fi
+  claude --dangerously-load-development-channels server:giga-link "$@"
+}
+```
+
+`claude-link main` starts a chat listed as `claude-main`. Other Claude Code
+options still work, e.g. `claude-link main --continue`. On Windows, put an
+equivalent `claude-link.cmd` in a folder on your `PATH`.
+
+Think twice before adding `--dangerously-skip-permissions`. Messages from paired
+computers would then reach a chat that runs commands without asking. Agents are
+told to treat messages as data, but nothing enforces it. Limit who can connect
+with `peers.json`, described below.
+
 ## Find another computer
 
-1. Run `npm ci` and open the project with the MCP server enabled on both
-   computers. On first launch, giga-link creates a TLS identity under
+1. Install giga-link on both computers and open a chat that uses it. On first launch, giga-link creates a TLS identity under
    `~/.giga-link` and advertises the lowercase hostname on the first private
    IPv4 interface. No pairing or config file is needed for discovery.
 2. Run `npm run hosts` on either computer. The results can include this machine.
@@ -28,8 +88,10 @@ To restrict automatic pairing, optionally list all allowed remote names in
 remote sessions. Deleting the file restores automatic pairing for new names.
 See [trust and reset](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#default-trust-on-first-use).
 
-Upgrade both sides together and reconnect all giga-link MCP processes. If you
-see `peer_upgrade_required`, an older listener is still answering.
+**Upgrading:** run `git pull` and `npm ci`, then `/reload` OpenCode and restart
+Claude Code chats. Running chats keep the old version until then. Versions
+before chat details still connect, but list addresses only. If you see
+`peer_upgrade_required`, a much older listener is still answering.
 
 Set `GIGA_LINK_INTERFACE` to select a specific network adapter. For loopback
 only, set `GIGA_LINK_LOCAL_ONLY=1` before launching the server. A network that
@@ -38,11 +100,12 @@ blocks multicast may require static pairing.
 ## Try it on one computer
 
 Use Node.js 24.11+ and run `npm ci` in the repository. No LAN configuration
-is needed. Open two chats in this project under the same OS user.
+is needed. The repository already configures both apps for this folder. Open
+two chats in it under the same OS user.
 
 - **OpenCode v2:** `opencode mcp list` should show `giga-link` connected.
-  The project plugin registers new chats and subagents on creation or first
-  prompt, and removes routes on archive, deletion or moving out of the project.
+  The plugin registers new chats and subagents on creation or first
+  prompt, and removes routes on archive, deletion or moving to another folder.
   Use `/reload` after upgrading. The `opencode` executable
   must be available to Node for incoming prompts. Set `GIGA_LINK_OPENCODE`
   to its absolute executable path if needed.
@@ -69,7 +132,7 @@ advertise. Use `ping` to check a paired machine and list registered sessions.
 | Tool | Purpose |
 | --- | --- |
 | `hosts()` | List LAN advertisements by name, IPv4 address and port. |
-| `sessions({machine: "other-host"})` | Find registered addresses on another computer, automatically pairing on first use. |
+| `sessions({machine: "other-host"})` | List chats on another computer with their app, title, folder and model, automatically pairing on first use. |
 | `ping({as: "builder"})` | Join, show your address, list local sessions and ping the paired machine if configured. |
 | `send({as: "builder", to: "local/reviewer", text: "Ready?"})` | Send to exactly one address. |
 | `reply({as: "reviewer", messageId, text: "Yes"})` | Return to the original sender without copying its address. |
@@ -90,13 +153,31 @@ list and check that the receiving host has its channel or plugin enabled.
 
 ## Tell chats apart
 
-`sessions` returns each address with the app, chat title, folder name and model
-when the host provides them. Claude Code does not provide the model. An entry
-with `chat` is an extra name (`as`) for that chat. Paired computers can see
-these details. An older peer still connects, but returns addresses only.
+`sessions` describes each chat when its host provides the details:
 
-Set `GIGA_LINK_NAME=main` before starting Claude Code for the fixed address
-`claude-main`. If the name is in use, an automatic address is chosen instead.
+```json
+[
+  { "address": "studio/oc-111a4b3d8e", "app": "OpenCode", "title": "Review the parser", "folder": "app", "model": "qwen4-35b" },
+  { "address": "studio/claude-main", "app": "Claude Code", "title": "Fix the build", "folder": "app" },
+  { "address": "studio/builder", "app": "Claude Code", "title": "Fix the build", "folder": "app", "chat": "claude-main" }
+]
+```
+
+- Ask for a chat by title or model: *“Use giga-link to message the qwen4 chat on studio.”*
+- `chat` marks an extra name, created with `as`, and gives that chat's main address.
+- Titles follow renames. Claude Code does not provide the model. Its title and
+  folder come from an undocumented local file, so a future release may omit them.
+- Paired computers that ask can see these details. `folder` is the last part of
+  the path, never the full path.
+- An address without details usually belongs to a process started before the
+  upgrade, or to a client that does not provide them.
+
+Automatic addresses are `oc-…` for OpenCode, `claude-…` for Claude Code channels
+and `agent-…` for other clients. OpenCode addresses stay the same for a chat.
+The others change on every start. For a fixed Claude Code address, set
+`GIGA_LINK_NAME=main` before starting it to get `claude-main`. Use lowercase
+letters, digits and hyphens, up to 24 characters. If the name is invalid or in
+use, an automatic address is chosen instead. Other clients get `agent-main`.
 
 ## How it works
 

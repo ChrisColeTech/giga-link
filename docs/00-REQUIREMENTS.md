@@ -29,6 +29,8 @@ get an event immediately, without asking an agent to poll an inbox.
 | R17 | Pin each new machine independently. Reject changed certificates. An optional roster restricts both directions to its listed names. Never silently replace trust or downgrade to anonymous message delivery. |
 | R18 | Any session may start a conversation with `send`, even when another process owns the LAN listener. Only `reply` requires a prior message. |
 | R19 | `sessions` identifies each chat by app, title, folder name and model when the host exposes them. Share these only with paired peers that request them. Missing details never hide a session. |
+| R20 | Let the user choose a fixed address at startup. Fall back to an automatic address if it is invalid or in use. Mark extra names with the address of the chat they belong to. |
+| R21 | Support installation for all projects as well as this folder alone. |
 
 ## Discovery-first implementation plan
 
@@ -71,6 +73,10 @@ get an event immediately, without asking an agent to poll an inbox.
     appears without a tool call, then delete it and verify removal.
 13. List sessions from another computer. Each shows its title and app. Rename a
     chat and verify the new title. An older peer still pairs, lists and sends.
+14. Start Claude Code with `GIGA_LINK_NAME=main` and verify `claude-main`. Start
+    a second one with the same name and verify it gets an automatic address.
+15. Install for all projects, open an OpenCode chat in an unrelated folder and
+    verify it is listed and receives a message.
 
 ## Scope
 
