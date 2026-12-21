@@ -112,6 +112,10 @@ with `peers.json`, described below.
 1. Install giga-link on both computers and open a chat that uses it. On first launch, giga-link creates a TLS identity under
    `~/.giga-link` and advertises the lowercase hostname on the first private
    IPv4 interface. No pairing or config file is needed for discovery.
+   The name is saved in `~/.giga-link/name` the first time and kept from then
+   on, because macOS reports the hostname with or without `.local` depending on
+   the network, and a changed name loses the machine's chats and pairings. Edit
+   that file, or set `GIGA_LINK_MACHINE`, to choose the name.
 2. Run `npm run hosts` on either computer. The results can include this machine.
    Keep the MCP server running; the scan itself does not start an advertiser.
 3. Call `sessions({machine: "other-host"})` using the advertised machine

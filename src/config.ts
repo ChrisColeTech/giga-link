@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import { homedir, hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -63,12 +63,31 @@ export type Beacon = Omit<Config, "peer" | "secret" | "ca" | "fixed"> & {
   fixed: undefined;
 };
 
+export function fromHostname(host: string): string {
+  const label = host.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  return (/^[a-z]/.test(label) ? label : `node-${label}`).slice(0, 31);
+}
+
+// The machine's address must not change: peers, routes and chats are keyed by it.
+// macOS reports the hostname with or without ".local" depending on network state,
+// so the first name worked out is kept in <dir>/name and reused from then on.
+// GIGA_LINK_MACHINE overrides it.
+export function machineName(dir = home, host = hostname(), env = process.env.GIGA_LINK_MACHINE): string {
+  if (env !== undefined) return name.parse(env);
+  const file = join(dir, "name");
+  if (existsSync(file)) {
+    const saved = name.safeParse(readFileSync(file, "utf8").trim());
+    if (saved.success) return saved.data;
+  }
+  const machine = fromHostname(host);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, `${machine}\n`);
+  return machine;
+}
+
 export async function automatic(): Promise<Beacon | undefined> {
   const pair = await identity(home);
-  const label = hostname()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-");
-  const machine = (/^[a-z]/.test(label) ? label : `node-${label}`).slice(0, 31);
+  const machine = machineName();
   for (const [iface, addresses] of Object.entries(networkInterfaces())) {
     if (process.env.GIGA_LINK_INTERFACE && process.env.GIGA_LINK_INTERFACE !== iface) continue;
     for (const nic of addresses ?? []) {
