@@ -194,6 +194,12 @@ The others change on every start. For a fixed Claude Code address, set
 letters, digits and hyphens, up to 24 characters. If the name is invalid or in
 use, an automatic address is chosen instead. Other clients get `agent-main`.
 
+An OpenCode chat that has not been used for 24 hours leaves the list, and
+messages to its `oc-…` address are refused until it is used again. A chat that
+chose a name with `as` stays listed however long it is idle, so give agents that
+must stay reachable a name. Set `GIGA_LINK_IDLE_HOURS` in the giga-link server's
+environment to change the limit; `0` keeps every open chat listed.
+
 ## How it works
 
 Local routing uses authenticated loopback HTTPS. `local` is shorthand for

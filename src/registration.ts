@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { readdirSync, readFileSync, watch } from "node:fs";
+import { readdirSync, readFileSync, statSync, watch } from "node:fs";
 import { join } from "node:path";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { watchClaude } from "./claude.ts";
@@ -8,6 +8,13 @@ import type { link } from "./link.ts";
 import { type Detail, detail, name } from "./protocol.ts";
 
 type Link = ReturnType<typeof link>;
+
+// Hours an unnamed OpenCode chat may sit unused before it leaves the directory.
+// It returns the next time it is used. 0 keeps every open chat listed.
+function idleLimit(): number {
+  const hours = Number(process.env.GIGA_LINK_IDLE_HOURS ?? 24);
+  return Number.isFinite(hours) && hours > 0 ? hours * 3600000 : 0;
+}
 export type Session = ReturnType<Link["connect"]> & Pick<ReturnType<typeof host>, "wait">;
 
 export function registration(server: Server, tools: Link, channel: boolean, timeout: number) {
@@ -66,7 +73,9 @@ export function registration(server: Server, tools: Link, channel: boolean, time
     chats.delete(id);
     details.delete(id);
   }
-  function watchPresence(dir: string): () => void {
+  // A chat that chose a name with `as` stays reachable however long it is idle.
+  const named = (id: string): boolean => [...(chats.get(id)?.keys() ?? [])].some(Boolean);
+  function watchPresence(dir: string, idleMs = idleLimit()): () => void {
     const previous = new Set<string>();
     function sync(): void {
       try {
@@ -76,11 +85,19 @@ export function registration(server: Server, tools: Link, channel: boolean, time
             drop(id);
             previous.delete(id);
           }
+        const now = Date.now();
         for (const id of active) {
           try {
+            const file = join(dir, id);
+            // OpenCode rewrites a chat's presence file whenever the chat is used.
+            const idle = idleMs > 0 && now - statSync(file).mtimeMs > idleMs;
+            if (idle && !named(id)) {
+              if (previous.delete(id)) drop(id);
+              continue;
+            }
             if (!previous.has(id)) get(id);
             previous.add(id);
-            const content = readFileSync(join(dir, id), "utf8");
+            const content = readFileSync(file, "utf8");
             if (content) describe(id, detail.parse(JSON.parse(content)));
           } catch {
             console.error("giga-link: session registration failed");
@@ -92,8 +109,13 @@ export function registration(server: Server, tools: Link, channel: boolean, time
     }
     const watcher = watch(dir, sync);
     watcher.on("error", () => console.error("giga-link: presence watch stopped"));
+    const timer = idleMs > 0 ? setInterval(sync, Math.min(idleMs / 4, 600000)) : undefined;
+    timer?.unref();
     sync();
-    return () => watcher.close();
+    return () => {
+      clearInterval(timer);
+      watcher.close();
+    };
   }
   server.oninitialized = () => {
     if (/claude/i.test(server.getClientVersion()?.name ?? "")) {
