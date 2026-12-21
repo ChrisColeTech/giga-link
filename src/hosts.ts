@@ -7,13 +7,19 @@ import { type Endpoint, name, port } from "./protocol.ts";
 
 type Advertisement = Endpoint & { name: string };
 
-export async function hosts(selected?: string, duration = 3000): Promise<Advertisement[]> {
+export async function hosts(
+  selected?: string,
+  duration = 3000,
+  open = mdns,
+  interfaces = networkInterfaces,
+): Promise<Advertisement[]> {
   if (process.env.GIGA_LINK_LOCAL_ONLY === "1") return [];
   const found = new Map<string, Advertisement>();
   const sockets: mdns.MulticastDNS[] = [];
+  const retries: NodeJS.Timeout[] = [];
   const problems = new Set<string>();
   try {
-    for (const nic of Object.values(networkInterfaces()).flat()) {
+    for (const nic of Object.values(interfaces()).flat()) {
       if (!nic || nic.internal || nic.family !== "IPv4") continue;
       const ip = nic.address;
       if (selected && ip !== selected) continue;
@@ -23,7 +29,7 @@ export async function hosts(selected?: string, duration = 3000): Promise<Adverti
       } catch {
         continue;
       }
-      const dns = mdns({ interface: ip, bind: "0.0.0.0" });
+      const dns = open({ interface: ip, bind: "0.0.0.0" });
       sockets.push(dns);
       const failed = (): void => {
         problems.add(ip);
@@ -41,17 +47,27 @@ export async function hosts(selected?: string, duration = 3000): Promise<Adverti
           else found.set(key, { name: label.data, host: remote.address, port: entry.data.port });
         }
       });
-      dns.on("ready", () =>
+      const query = (): void =>
         dns.query(service, "PTR", (err) => {
           if (err) failed();
-        }),
-      );
+        });
+      dns.once("ready", () => {
+        query();
+        // Retry only discovery, never the application message.
+        for (const ms of [200, 450]) {
+          if (ms < duration) retries.push(setTimeout(query, ms));
+        }
+      });
     }
     if (!sockets.length) throw Error("no_private_ipv4_interface");
     await delay(duration);
     if (!found.size && problems.size) throw Error("mdns_scan_incomplete");
     return [...found.values()];
   } finally {
-    for (const dns of sockets) dns.destroy();
+    for (const timer of retries) clearTimeout(timer);
+    for (const dns of sockets) {
+      dns.removeAllListeners("ready");
+      dns.destroy();
+    }
   }
 }

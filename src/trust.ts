@@ -75,8 +75,10 @@ export function trust(c: Beacon, dir: string) {
     target: Endpoint,
     data: Packet,
     signal: AbortSignal,
+    requiredPin?: string,
   ): Promise<Receipt> {
     let cert = known(machine);
+    if (requiredPin !== undefined && cert !== requiredPin) throw Error("peer_identity_changed");
     if (!cert) {
       const pong = await probe(
         c,
@@ -91,5 +93,5 @@ export function trust(c: Beacon, dir: string) {
     }
     return sender(c, cert)(target, data, signal);
   }
-  return { verify, exchange };
+  return { verify, exchange, known };
 }

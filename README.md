@@ -93,6 +93,21 @@ Claude Code chats. Running chats keep the old version until then. Versions
 before chat details still connect, but list addresses only. If you see
 `peer_upgrade_required`, a much older listener is still answering.
 
+Automatic scans query at 0, 200 and 450 ms. The listener announces on startup
+and answers queries immediately, repeating once after 250 ms of quiet. There
+is no periodic beacon by default. If a 750 ms targeted scan misses a paired
+machine, giga-link tries its Bonjour IPv4 name for up to 750 ms. It requires
+one same-subnet address and the existing TLS pin. Messages are never retried.
+
+**Older scanners:** If their only query is lost, they may hear nothing in
+750 ms. To cover that window, create an empty `~/.giga-link/legacy-beacon`
+file on the advertising computer. This adds two multicast packets per second
+(every 500 ms), even when idle. Delete it once scanners are upgraded.
+Remove `GIGA_LINK_FAST_BEACON` from launch settings; updated servers ignore it.
+Every automatic listener checks the shared file when it takes the port,
+including on takeover. After changing it, reload all OpenCode instances and
+restart all Claude Code chats using giga-link to apply it immediately.
+
 Set `GIGA_LINK_INTERFACE` to select a specific network adapter. For loopback
 only, set `GIGA_LINK_LOCAL_ONLY=1` before launching the server. A network that
 blocks multicast may require static pairing.

@@ -1,16 +1,27 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import mdns from "multicast-dns";
-import type { Beacon, Config } from "./config.ts";
+import { type Beacon, type Config, home } from "./config.ts";
 import { type Endpoint, endpoint } from "./protocol.ts";
 
 export const service = "_giga-link._tcp.local";
 const lifetime = 30;
 
-export function discovery(c: Config | Beacon, change: (peer?: Endpoint) => void): () => void {
+export function discovery(
+  c: Config | Beacon,
+  change: (peer?: Endpoint) => void,
+  dir = home,
+  open = mdns,
+): () => void {
   if (c.fixed) {
     change(c.fixed);
     return () => {};
   }
-  const dns = mdns({ interface: c.host, bind: "0.0.0.0" });
+  const dns = open({ interface: c.host, bind: "0.0.0.0" });
+  // Read on acquisition, including when a long-running standby takes over.
+  const legacy = !c.peer && existsSync(join(dir, "legacy-beacon"));
+  let repeat: NodeJS.Timeout | undefined;
+  let stopped = false;
   const instance = `${c.name}.${service}`;
   const target = `giga-link-${c.name}.local`;
   let current: Endpoint | undefined;
@@ -30,6 +41,15 @@ export function discovery(c: Config | Beacon, change: (peer?: Endpoint) => void)
       ],
       done,
     );
+  }
+  function announce(): void {
+    if (stopped) return;
+    advertise(lifetime);
+    // One trailing copy for a lost response, coalesced across a scan's retries.
+    if (!c.peer && !legacy) {
+      clearTimeout(repeat);
+      repeat = setTimeout(() => advertise(lifetime), 250);
+    }
   }
   function expire(): void {
     current = undefined;
@@ -57,16 +77,21 @@ export function discovery(c: Config | Beacon, change: (peer?: Endpoint) => void)
       c.allowed(remote.address) &&
       questions.some((q) => [instance, service, target].includes(q.name))
     )
-      advertise(lifetime);
+      announce();
   });
   const query = (): void => dns.query(service, "PTR");
   dns.on("ready", () => {
-    advertise(lifetime);
+    announce();
     if (c.peer) query();
   });
   dns.on("error", () => console.error("mDNS unavailable; check UDP 5353 or configure peerAddress"));
   const timer = c.peer ? setInterval(query, 10000) : undefined;
+  // Older clients listen for just 750 ms and may lose their single Wi-Fi query.
+  const beacon = legacy ? setInterval(announce, 500) : undefined;
   return () => {
+    stopped = true;
+    clearTimeout(repeat);
+    clearInterval(beacon);
     clearInterval(timer);
     clearTimeout(expiry);
     advertise(0, () => dns.destroy());

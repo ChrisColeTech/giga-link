@@ -1,6 +1,8 @@
+import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { type Beacon, type Config, home } from "./config.ts";
 import { discovery } from "./discovery.ts";
 import { hosts } from "./hosts.ts";
@@ -9,11 +11,18 @@ import { listener, sender } from "./peer.ts";
 import { endpoint, type Packet, type Receipt } from "./protocol.ts";
 import { trust } from "./trust.ts";
 
+const bonjour = (name: string) => lookup(name, { family: 4, all: true });
+
 // Only the process holding the LAN port advertises. Other sessions share its address hint.
-export async function lan(c: Config | Beacon, local: Local, dir: string) {
+export async function lan(
+  c: Config | Beacon,
+  local: Pick<Local, "route">,
+  dir: string,
+  { root = home, announce = discovery, scan = hosts, resolve = bonjour } = {},
+) {
   const file = join(dir, "peer-address");
   const post = c.peer ? sender(c) : undefined;
-  const automatic = c.peer === undefined ? trust(c, home) : undefined;
+  const automatic = c.peer === undefined ? trust(c, root) : undefined;
   let stopped = false;
   let release: (() => void) | undefined;
   let retry: NodeJS.Timeout | undefined;
@@ -39,10 +48,14 @@ export async function lan(c: Config | Beacon, local: Local, dir: string) {
       return;
     }
     rmSync(file, { force: true });
-    const stop = discovery(c, (peer) => {
-      if (peer) writeFileSync(file, JSON.stringify(peer), { mode: 0o600 });
-      else rmSync(file, { force: true });
-    });
+    const stop = announce(
+      c,
+      (peer) => {
+        if (peer) writeFileSync(file, JSON.stringify(peer), { mode: 0o600 });
+        else rmSync(file, { force: true });
+      },
+      root,
+    );
     release = () => {
       stop();
       rmSync(file, { force: true });
@@ -64,6 +77,7 @@ export async function lan(c: Config | Beacon, local: Local, dir: string) {
     return post(target, data);
   }
   function close(): void {
+    if (stopped) return;
     stopped = true;
     clearTimeout(retry);
     release?.();
@@ -71,12 +85,25 @@ export async function lan(c: Config | Beacon, local: Local, dir: string) {
   async function discover(machine: string, data: Packet): Promise<Receipt> {
     if (!automatic) throw Error("unknown_machine");
     const signal = AbortSignal.timeout(c.timeoutMs);
-    const matches = (await hosts(c.host, 750)).filter((candidate) => candidate.name === machine);
-    const [target] = matches;
-    if (!target) throw Error("peer_not_discovered");
+    const matches = (await scan(c.host, 750)).filter((candidate) => candidate.name === machine);
     if (matches.length > 1) throw Error("ambiguous_name");
+    let target = matches.at(0);
+    // Bonjour may still have the A record when our short SRV scan misses it.
+    // Never use a DNS-only result to establish a new pairing.
+    const requiredPin = target ? undefined : automatic.known(machine);
+    if (!target && requiredPin) {
+      const records = await Promise.race([
+        resolve(`giga-link-${machine}.local`).catch(() => []),
+        delay(750, [], { ref: false }),
+      ]);
+      const ips = new Set(records.map((r) => r.address));
+      if (ips.size > 1) throw Error("ambiguous_name");
+      const [host] = ips;
+      if (host && c.allowed(host)) target = { name: machine, host, port: c.port };
+    }
+    if (!target) throw Error("peer_not_discovered");
     try {
-      return await automatic.exchange(machine, target, data, signal);
+      return await automatic.exchange(machine, target, data, signal, requiredPin);
     } catch (error) {
       if (signal.aborted) throw Error(data.kind === "ping" ? "ping_timeout" : "delivery_unknown");
       throw error;
