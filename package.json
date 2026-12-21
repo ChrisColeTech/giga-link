@@ -8,6 +8,8 @@
     "start": "node src/main.ts",
     "identity": "node scripts/identity.ts",
     "hosts": "node scripts/hosts.ts",
+    "service:install": "node src/service.ts install",
+    "service:uninstall": "node src/service.ts uninstall",
     "test": "node --test tests/*.test.ts",
     "check": "tsc && biome check . && node scripts/lines.ts && npm test"
   },

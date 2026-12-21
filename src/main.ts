@@ -1,39 +1,32 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { automatic, config, home } from "./config.ts";
 import { lan } from "./lan.ts";
 import { link } from "./link.ts";
 import { local } from "./local.ts";
 import { mcp } from "./mcp.ts";
+import { settings } from "./start.ts";
 
 async function main(): Promise<void> {
-  const c =
-    process.env.GIGA_LINK_LOCAL_ONLY === "1"
-      ? undefined
-      : existsSync(join(home, "config.json"))
-        ? config()
-        : await automatic();
-  const machine = c?.name ?? "local";
-  const timeout = c?.timeoutMs ?? 5000;
-  const dir = join(home, "run", machine);
+  const { c, machine, timeout, dir, store } = await settings();
   const sessions = await local(dir, machine, c?.peer ?? machine, timeout);
   const network = c ? await lan(c, sessions, dir) : undefined;
   const tools = link(machine, sessions, c?.peer, network?.send, network?.discover);
-  const server = mcp(process.argv.includes("--claude-channel"), tools, timeout);
+  const server = mcp(process.argv.includes("--claude-channel"), tools, timeout, store);
   let closed = false;
   function close(): void {
     if (closed) return;
     closed = true;
     network?.close();
-    sessions.close();
+    // Recorded OpenCode names pass to the background service, if it runs.
+    sessions.close((alias) => store.get(alias) !== undefined);
   }
   server.server.onclose = close;
-  for (const signal of ["SIGTERM", "SIGINT"])
-    process.once(signal, () => {
-      close();
-      void server.close();
-    });
+  const stop = (): void => {
+    close();
+    void server.close();
+  };
+  for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, stop);
+  // The host closing stdin ends the session; the SDK transport does not notice by itself.
+  process.stdin.once("end", stop);
   await server.connect(new StdioServerTransport());
 }
 

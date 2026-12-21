@@ -47,16 +47,22 @@ export function link(
     const { details, sessions: found = [] } = await ping(target);
     return found.map((id) => ({ address: id, ...details?.[id.slice(id.indexOf("/") + 1)] }));
   }
-  function connect(alias: string, notify: (data: Event) => Promise<boolean>) {
+  // `recall` finds reply references kept outside this process, e.g. by the service.
+  type Options = { takeover?: boolean; recall?: (id: string) => string | undefined };
+  function connect(alias: string, notify: (data: Event) => Promise<boolean>, o: Options = {}) {
     const replies = new Map<string, string>();
-    local.add(alias, async (data) => {
-      if (replies.size >= 256) replies.delete(replies.keys().next().value ?? "");
-      if (replies.has(data.id)) return false;
-      replies.set(data.id, `${data.from}/${data.sender}`);
-      const forwarded = await notify(data);
-      if (!forwarded) replies.delete(data.id);
-      return forwarded;
-    });
+    local.add(
+      alias,
+      async (data) => {
+        if (replies.size >= 256) replies.delete(replies.keys().next().value ?? "");
+        if (replies.has(data.id)) return false;
+        replies.set(data.id, `${data.from}/${data.sender}`);
+        const forwarded = await notify(data);
+        if (!forwarded) replies.delete(data.id);
+        return forwarded;
+      },
+      o.takeover,
+    );
     async function send(target: string, text: string, replyTo?: string): Promise<Receipt> {
       const [dest, to] = address.parse(target).split("/");
       if (!dest || !to) throw Error("invalid_address");
@@ -67,7 +73,7 @@ export function link(
       );
     }
     function reply(id: string, text: string): Promise<Receipt> {
-      const dest = replies.get(id);
+      const dest = replies.get(id) ?? o.recall?.(id);
       if (!dest) throw Error("unknown_message");
       return send(dest, text, id);
     }
@@ -77,7 +83,7 @@ export function link(
       self: `${machine}/${alias}`,
       close: () => local.remove(alias),
       describe: (data: Detail) => local.describe(alias, data),
-      hasMessage: (id: string) => replies.has(id),
+      hasMessage: (id: string) => replies.has(id) || !!o.recall?.(id),
     };
   }
   return { connect, ping, sessions, list: () => local.list().map((id) => `${machine}/${id}`) };

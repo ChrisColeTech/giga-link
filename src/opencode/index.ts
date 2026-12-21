@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -111,11 +111,23 @@ export default {
     await ctx.mcp.transform((editor) => {
       if (editor.get("giga-link")?.type === "local")
         editor.update("giga-link", (server) => {
-          server.environment = { ...server.environment, GIGA_LINK_PRESENCE: dir };
+          server.environment = {
+            ...server.environment,
+            GIGA_LINK_PRESENCE: dir,
+            // Lets the background service wake this folder's chats after OpenCode closes it.
+            GIGA_LINK_DIRECTORY: resolve(ctx.location.directory),
+          };
         });
     });
+    // Closing the instance is not archiving its chats. Remove the folder in one
+    // step, so the MCP process never sees chats vanish one by one and forgets them.
     return () => {
       controller.abort();
+      const closed = `${dir}-closed`;
+      try {
+        renameSync(dir, closed);
+      } catch {}
+      rmSync(closed, { recursive: true, force: true });
       rmSync(dir, { recursive: true, force: true });
     };
   },

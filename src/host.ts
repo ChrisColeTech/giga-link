@@ -14,7 +14,36 @@ function executable(): string {
   return "opencode";
 }
 
-export function host(server: Server, channel: boolean, timeout: number, session?: string) {
+// Post an event into an OpenCode chat as a prompt. OpenCode wakes an idle chat
+// for it. `cwd` selects the chat's project folder.
+export async function prompt(
+  session: string,
+  event: Event,
+  timeout: number,
+  cwd?: string,
+): Promise<boolean> {
+  if (!/^ses_[\w-]+$/.test(session)) return false;
+  const data = JSON.stringify({ text: JSON.stringify(event) });
+  return run(executable(), ["api", "post", `/api/session/${session}/prompt`, "--data", data], {
+    timeout,
+    windowsHide: true,
+    ...(cwd ? { cwd } : {}),
+  }).then(
+    () => true,
+    () => {
+      console.error("Host notification failed");
+      return false;
+    },
+  );
+}
+
+export function host(
+  server: Server,
+  channel: boolean,
+  timeout: number,
+  session?: string,
+  cwd?: string,
+) {
   let pending: ((event?: Event) => void) | undefined;
   let directOnly = false;
   function wait(signal: AbortSignal, exclusive = false): Promise<Event | undefined> {
@@ -49,14 +78,7 @@ export function host(server: Server, channel: boolean, timeout: number, session?
         });
         return true;
       }
-      if (!session || !/^ses_[\w-]+$/.test(session)) return false;
-      const text = JSON.stringify(event);
-      await run(
-        executable(),
-        ["api", "post", `/api/session/${session}/prompt`, "--data", JSON.stringify({ text })],
-        { timeout, windowsHide: true },
-      );
-      return true;
+      return session ? await prompt(session, event, timeout, cwd) : false;
     } catch {
       console.error("Host notification failed");
       return false;
