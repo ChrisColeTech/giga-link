@@ -39,6 +39,17 @@ addresses and `local` as shorthand for the current machine.
 - With LAN mode enabled, the process holding the LAN port forwards inbound
   requests through the same local routing path. Remaining processes attempt
   to take over the port every two seconds. No separate daemon is required.
+- OpenCode closes an idle instance and its MCP process. The optional
+  per-user background service (`src/service.ts`, kept alive by launchd) then
+  answers for the chat. Each MCP process records its OpenCode addresses in
+  `~/.giga-link/opencode/<machine>/` with the session ID and project folder.
+  When none of them is live, the service holds a `standby` registration and
+  posts messages with the same CLI call, in that folder. On exit an MCP
+  process hands its recorded names straight to a running service. The chat's
+  next MCP process replaces a standby registration atomically; the service
+  forwards anything that still reaches it, so each message arrives once. The
+  service saves reply references, so the woken chat can still `reply`. It
+  shares the routing directory, listener rules and LAN handoff with MCP processes.
 
 The OpenCode plugin refreshes details on prompts, renames and model changes.
 `claude` reads `sessions/<parent pid>.json` in the Claude Code configuration
@@ -157,6 +168,11 @@ on both machines and update the addresses manually if they change.
 | `claude` | Reading the title and folder of a Claude Code chat | LAN transport |
 | `host` | Event delivery to one host session or wait call | LAN discovery |
 | `local` | Per-user registrations and loopback delivery | Host APIs |
+| `records` | Registration files, ownership and atomic handoff | HTTP, host APIs |
+| `routes` | Recorded OpenCode chats, idle rule and saved reply references | HTTP, MCP SDK |
+| `start` | Settings shared by MCP processes and the service | Message handling rules |
+| `service` | Answering for closed OpenCode chats | MCP SDK |
+| `launchd` | Installing the service as a macOS LaunchAgent | Message handling rules |
 | `lan` | LAN port ownership and peer address hints | Host APIs |
 | `link` | Ping, send, reply and delivery outcomes | MCP SDK, HTTP and environment variables |
 | `discovery` | LAN advertisements, browsing and address expiry | Authentication, MCP SDK |

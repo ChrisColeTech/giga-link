@@ -37,6 +37,49 @@ arrive by themselves, also start Claude Code with the channel flag, as in
 The plugin lists chats automatically and supplies their titles and models. No
 special start command is needed for incoming messages.
 
+On a Mac, also install the [background service](#keep-idle-opencode-chats-reachable)
+so OpenCode chats keep receiving messages after OpenCode puts them to sleep.
+
+## Keep idle OpenCode chats reachable
+
+OpenCode closes a project's instance, and with it the giga-link process, after
+about two hours without activity. Without the service, that chat's addresses
+then disappear and messages to them return `notification_unavailable`. The
+background service is a small per-user process that macOS keeps running. When
+a chat's own giga-link process is gone, the service answers for its addresses,
+both `oc-…` and names chosen with `as`, and posts each message into the chat.
+OpenCode wakes the chat for it. The woken chat's giga-link process takes its
+names back by itself, and `reply` works for messages the service delivered.
+No new network port is opened. Claude Code chats are not affected.
+
+Install it once on each Mac, with the Node.js 24.11+ that runs giga-link:
+
+```sh
+cd /absolute/path/to/giga-link
+npm ci
+npm run service:install   # or: ~/.nvm/versions/node/v24.x/bin/node src/service.ts install
+```
+
+Then `/reload` OpenCode in every open project. A chat is remembered once the
+new version has seen it: send it a prompt, or for a fixed name call any tool
+with `as` once. Run the install from a shell with the same `GIGA_LINK_*`
+settings as your MCP configuration, such as `GIGA_LINK_LOCAL_ONLY`,
+`GIGA_LINK_INTERFACE` or `GIGA_LINK_SECRET`; it copies them into the service.
+It also records absolute paths to `node` and `opencode`. If `opencode` is not
+on your `PATH`, set `GIGA_LINK_OPENCODE` to its path before installing.
+
+- Check: `launchctl print gui/$(id -u)/com.giga-link.service | head`. Problems
+  are logged to `~/.giga-link/service.log`.
+- Remove: `npm run service:uninstall`.
+- Forgetting: archiving, deleting or moving a chat to another folder removes
+  its addresses. An unnamed chat leaves after `GIGA_LINK_IDLE_HOURS` (24 by
+  default) without use, as while it is open. Named chats stay reachable.
+- Records are in `~/.giga-link/opencode/<machine>/`: the OpenCode session ID,
+  project folder, display details and the senders of the last 256 messages the
+  service delivered. No message text is stored.
+- A closed chat can take longer to wake than the sender waits. The sender then
+  sees `delivery_unknown`, but the message still arrives. Do not resend it.
+
 ## Start Claude Code with messages on
 
 Claude Code delivers pushed messages only when started with
@@ -88,7 +131,8 @@ To restrict automatic pairing, optionally list all allowed remote names in
 remote sessions. Deleting the file restores automatic pairing for new names.
 See [trust and reset](docs/01-ARCHITECTURE-AND-STYLE-GUIDE.md#default-trust-on-first-use).
 
-**Upgrading:** run `git pull` and `npm ci`, then `/reload` OpenCode and restart
+**Upgrading:** run `git pull` and `npm ci`, then `npm run service:install` if
+you use the background service (it restarts it), `/reload` OpenCode and restart
 Claude Code chats. Running chats keep the old version until then. Versions
 before chat details still connect, but list addresses only. If you see
 `peer_upgrade_required`, a much older listener is still answering.
@@ -106,7 +150,8 @@ file on the advertising computer. This adds two multicast packets per second
 Remove `GIGA_LINK_FAST_BEACON` from launch settings; updated servers ignore it.
 Every automatic listener checks the shared file when it takes the port,
 including on takeover. After changing it, reload all OpenCode instances and
-restart all Claude Code chats using giga-link to apply it immediately.
+restart all Claude Code chats using giga-link to apply it immediately. Restart
+the background service too, with `npm run service:install`.
 
 Set `GIGA_LINK_INTERFACE` to select a specific network adapter. For loopback
 only, set `GIGA_LINK_LOCAL_ONLY=1` before launching the server. A network that
@@ -195,7 +240,9 @@ letters, digits and hyphens, up to 24 characters. If the name is invalid or in
 use, an automatic address is chosen instead. Other clients get `agent-main`.
 
 An OpenCode chat that has not been used for 24 hours leaves the list, and
-messages to its `oc-…` address are refused until it is used again. A chat that
+messages to its `oc-…` address are refused until it is used again. Without the
+background service, every address of a chat also goes when OpenCode closes its
+instance. A chat that
 chose a name with `as` stays listed however long it is idle, so give agents that
 must stay reachable a name. Set `GIGA_LINK_IDLE_HOURS` in the giga-link server's
 environment to change the limit; `0` keeps every open chat listed.
