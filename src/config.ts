@@ -72,7 +72,11 @@ export function fromHostname(host: string): string {
 // macOS reports the hostname with or without ".local" depending on network state,
 // so the first name worked out is kept in <dir>/name and reused from then on.
 // GIGA_LINK_MACHINE overrides it.
-export function machineName(dir = home, host = hostname(), env = process.env.GIGA_LINK_MACHINE): string {
+export function machineName(
+  dir = home,
+  host = hostname(),
+  env = process.env.GIGA_LINK_MACHINE,
+): string {
   if (env !== undefined) return name.parse(env);
   const file = join(dir, "name");
   if (existsSync(file)) {
