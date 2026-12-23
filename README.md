@@ -42,6 +42,8 @@ so OpenCode chats keep receiving messages after OpenCode puts them to sleep.
 
 ## Keep idle OpenCode chats reachable
 
+For restart commands and checks, see [Restarting OpenCode and Giga-link](docs/02-RESTARTING-OPENCODE-AND-GIGA-LINK.md).
+
 OpenCode closes a project's instance, and with it the giga-link process, after
 about two hours without activity. Without the service, that chat's addresses
 then disappear and messages to them return `notification_unavailable`. The
