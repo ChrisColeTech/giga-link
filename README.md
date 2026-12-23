@@ -102,10 +102,20 @@ claude-link() {
 options still work, e.g. `claude-link main --continue`. On Windows, put an
 equivalent `claude-link.cmd` in a folder on your `PATH`.
 
-Think twice before adding `--dangerously-skip-permissions`. Messages from paired
-computers would then reach a chat that runs commands without asking. Agents are
-told to treat messages as data, but nothing enforces it. Limit who can connect
-with `peers.json`, described below.
+## Delegating work
+
+Ask the owner once at the start of the chat session for permission to accept
+delegated work, unless they have already given it. Respect the decision for the
+whole session, including follow-ups and MCP reconnects. Do not ask per task.
+
+To acknowledge a new task, call Giga-link's `reply` tool once with the incoming
+message's `id` as `messageId`. This sends the acknowledgment to the assigning
+agent. Use `reply` for questions from other agents too. Never post or repeat
+these acknowledgments or replies in the owner's chat.
+
+With session permission, start work immediately in the same turn, even when a
+reply assigns a new task.
+Do not acknowledge routine updates, repeated messages or other acknowledgments.
 
 ## Find another computer
 
